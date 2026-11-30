@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien offline bereit. Daten laufen nie über den Cache.
-const VERSION = 'volo-0.2.0';
-const DATEIEN = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest',
+const VERSION = 'volo-0.3.1';
+const DATEIEN = ['./', './index.html', './styles.css', './app.js', './qr.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png'];
 
 self.addEventListener('install', (e) => {
