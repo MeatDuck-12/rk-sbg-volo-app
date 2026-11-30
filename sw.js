@@ -1,5 +1,5 @@
 // Service Worker: hält die App-Dateien offline bereit. Daten laufen nie über den Cache.
-const VERSION = 'volo-0.4.1';
+const VERSION = 'volo-0.5.0';
 const DATEIEN = ['./', './index.html', './styles.css', './app.js', './qr.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png'];
 
@@ -9,7 +9,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== 'volo-meta').map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -26,4 +26,37 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
   );
+});
+
+// ── Push-Benachrichtigungen ───────────────────────────────────
+// Die Benachrichtigung selbst enthält keine Daten. Der Text wird mit dem Geräteschlüssel bei der Schnittstelle abgeholt.
+async function nachrichtHolen() {
+  try {
+    const c = await caches.open('volo-meta');
+    const r = await c.match(new URL('__volo_meta', self.registration.scope).href);
+    if (r) {
+      const m = await r.json();
+      const a = await fetch(m.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'push_abholen', key: m.key }) });
+      const j = await a.json();
+      if (j && j.ok && j.titel) return j;
+    }
+  } catch (e) { /* dann allgemeiner Text */ }
+  return { titel: 'Volo-App', text: 'Es gibt Neues. Tippen zum Öffnen.', ziel: '#/aktuell' };
+}
+
+self.addEventListener('push', (e) => {
+  e.waitUntil(nachrichtHolen().then((n) => self.registration.showNotification(n.titel || 'Volo-App', {
+    body: n.text || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'volo', renotify: true, data: { ziel: n.ziel || '#/aktuell' },
+  })));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const ziel = (e.notification.data && e.notification.data.ziel) || '#/aktuell';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((liste) => {
+    for (const c of liste) {
+      if (c.url.indexOf(self.registration.scope) === 0) { c.postMessage({ ziel: ziel }); return c.focus(); }
+    }
+    return self.clients.openWindow(new URL(ziel, self.registration.scope).href);
+  }));
 });

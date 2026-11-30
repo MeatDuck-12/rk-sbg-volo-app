@@ -4,13 +4,10 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.4.1';
+  const APP_VERSION = '0.5.0';
   const NEU_IN_VERSION = [
-    'Reihenfolge nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.',
-    '„Aktuell“: dezentere Zähler, Bereich und Sortierung als Auswahlliste.',
-    'Aufgaben: Zähler oben, und beim Start ein kurzer Hinweis, wenn dir seit dem letzten Mal jemand etwas zugewiesen hat.',
-    'Volontäre sortieren: Dringlichkeit, Vorname, Nachname, Fortschritt, dabei seit, Anwesenheit.',
-    'Aus 0.4.0: Aufgaben mit eigenem Bereich, „Übung“ statt „Abend“, Mehrfach-Erinnerung, Termin korrigieren, „Zurück“ wie erwartet.',
+    'Benachrichtigungen: Unter Einstellungen einschalten. Jeden Morgen kommt eine Zusammenfassung (Fristen, Anmeldeschlüsse, Übung morgen/heute, offene Listen), neue Aufgaben kommen sofort.',
+    'Auf dem iPhone funktioniert das, wenn die App über „Zum Home-Bildschirm“ installiert ist.',
   ];
   const LS_PUB = 'volo.pub.ich';
   const LS = { server: 'volo.server', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
@@ -224,6 +221,7 @@
       S.online = true; S.syncFehler = '';
       aufbauen();
       vorlagenErgaenzen();
+      metaSpeichern();
       if (S.startPruefung) { S.startPruefung = false; setTimeout(neueAufgabenPruefen, 0); }
     } catch (e) {
       S.online = navigator.onLine && !/fetch|network|abort/i.test(String(e && e.message));
@@ -241,6 +239,7 @@
   }
   function abmelden(still) {
     if (!still && !confirm('Dieses Gerät abmelden? Noch nicht abgeglichene Änderungen gehen verloren.')) return;
+    try { pushAus(true); caches.delete('volo-meta'); } catch (e) { /* egal */ }
     Object.values(LS).forEach((k) => { if (k !== LS.schrift) localStorage.removeItem(k); });
     sessionStorage.clear();
     location.hash = '';
@@ -1171,9 +1170,85 @@
       '<div class="klein">' + S.queue.length + ' Änderung' + (S.queue.length === 1 ? '' : 'en') + ' warten' + (S.syncFehler ? ' · Fehler: ' + esc(S.syncFehler) : '') + '</div>' +
       '<button class="knopf" data-act="abgleich">Jetzt abgleichen</button>' +
       (S.fehlerOps.length ? '<div class="hinweis-box" style="background:#FCE4E4;color:#7A1018">' + S.fehlerOps.length + ' Änderung(en) wurden abgelehnt, zuletzt: ' + esc(S.fehlerOps[S.fehlerOps.length - 1].fehler) + ' <button class="knopf klein-k" data-act="fehler-leeren">Ausblenden</button></div>' : '') + '</div>';
+    h += '<div class="abschnitt">Benachrichtigungen</div>' + pushKarte();
     h += '<div class="abschnitt">App</div><div class="karte menue" style="padding:0 0.875rem"><button data-act="hilfe" data-bereich="allgemein">Anleitung<span class="pfeil">›</span></button><button data-act="neu-in-version">Version ' + APP_VERSION + ' · Was ist neu?<span class="pfeil">›</span></button>' +
       '<button data-act="abmelden" style="color:#A3141E">Dieses Gerät abmelden</button></div></main>' + leiste('mehr');
     return h;
+  }
+
+  // ── Push-Benachrichtigungen ────────────────────────────────
+  const istIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const istInstalliert = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  function pushMoeglich() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  async function pushStatus() {
+    S.push = S.push || {};
+    if (!pushMoeglich()) { S.push.geprueft = true; return; }
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && (await reg.pushManager.getSubscription());
+      S.push.an = !!sub && Notification.permission === 'granted';
+    } catch (e) { S.push.an = false; }
+    S.push.geprueft = true;
+  }
+  function pushKarte() {
+    const P = S.push || {};
+    if (!P.geprueft) { pushStatus().then(() => { if (route()[0] === 'mehr' && !S.modal) render(); }); return '<div class="karte"><div class="klein">Wird geprüft …</div></div>'; }
+    const uhr = einstellung('Erinnerung_Uhrzeit', '07:00');
+    if (!pushMoeglich()) {
+      return '<div class="karte"><div class="fett">Auf diesem Gerät nicht verfügbar</div><div class="klein">' + (istIos() && !istInstalliert()
+        ? 'Auf dem iPhone gehen Benachrichtigungen nur, wenn die App installiert ist: in Safari auf Teilen → „Zum Home-Bildschirm“, dann die App von dort öffnen.'
+        : 'Dieser Browser unterstützt keine Benachrichtigungen. Am besten die App über Chrome (Android) oder Safari (iPhone) installieren.') + '</div></div>';
+    }
+    if (Notification.permission === 'denied') return '<div class="karte"><div class="fett">Blockiert</div><div class="klein">Benachrichtigungen wurden für diese App abgelehnt. Erlauben kannst du sie in den Einstellungen des Handys bei dieser App (bzw. in Chrome bei der Website).</div></div>';
+    if (P.an) {
+      return '<div class="karte gruen"><div class="fett">Eingeschaltet</div><div class="klein" style="color:#1D4F2A">Jeden Morgen um ' + esc(uhr) + ' eine Zusammenfassung, wenn etwas ansteht. Neue Aufgaben für dich kommen sofort.</div>' +
+        '<div class="knopfreihe"><button class="knopf" data-act="push-test"' + (P.arbeitet ? ' disabled' : '') + '>Test senden</button><button class="knopf" data-act="push-aus"' + (P.arbeitet ? ' disabled' : '') + '>Ausschalten</button></div></div>';
+    }
+    return '<div class="karte"><div class="fett">Ausgeschaltet</div><div class="klein">Einschalten, damit dich die App morgens an Fristen, Anmeldeschlüsse und Übungen erinnert und neue Aufgaben sofort meldet. Gilt nur für dieses Gerät.</div>' +
+      '<button class="knopf haupt" data-act="push-ein"' + (P.arbeitet ? ' disabled' : '') + '>' + (P.arbeitet ? 'Wird eingerichtet …' : 'Benachrichtigungen einschalten') + '</button></div>';
+  }
+  function b64zuBytes(s2) { const b = atob(s2.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s2.length + 3) % 4)); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
+  // Der Service Worker braucht Adresse und Geräteschlüssel, um den Text einer Benachrichtigung abzuholen
+  function metaSpeichern() {
+    try {
+      if (!S.auth || !('caches' in window)) return;
+      caches.open('volo-meta').then((c) => c.put(new URL('__volo_meta', document.baseURI).href, new Response(JSON.stringify({ apiUrl: apiUrl(), key: S.auth.key }), { headers: { 'Content-Type': 'application/json' } })));
+    } catch (e) { /* ohne Push nicht nötig */ }
+  }
+  async function pushEin() {
+    S.push = S.push || {}; S.push.arbeitet = true; render();
+    try {
+      if (!navigator.onLine) throw new Error('Dafür braucht es Internet.');
+      const erlaubnis = await Notification.requestPermission();
+      if (erlaubnis !== 'granted') throw new Error(erlaubnis === 'denied' ? 'Benachrichtigungen wurden abgelehnt.' : 'Keine Erlaubnis erteilt.');
+      const reg = await navigator.serviceWorker.ready;
+      const k = await api({ action: 'push_schluessel', key: S.auth.key });
+      if (!k.ok) throw new Error(k.fehler || 'Schlüssel fehlt');
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) await sub.unsubscribe();
+      sub = await Promise.race([
+        reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64zuBytes(k.key) }),
+        new Promise((_, nein) => setTimeout(() => nein(new Error('Der Push-Dienst des Handys antwortet nicht. Bitte später erneut versuchen.')), 20000)),
+      ]);
+      const r = await api({ action: 'push_anmelden', key: S.auth.key, abo: sub.toJSON(), geraet: (istIos() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Browser') });
+      if (!r.ok) throw new Error(r.fehler);
+      metaSpeichern();
+      S.push.an = true;
+      toast('Benachrichtigungen sind eingeschaltet.');
+    } catch (e) {
+      toast('Nicht möglich: ' + (e.message || e));
+    } finally {
+      S.push.arbeitet = false; render();
+    }
+  }
+  async function pushAus(still) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && (await reg.pushManager.getSubscription());
+      if (sub) { if (S.auth) api({ action: 'push_abmelden', key: S.auth.key, endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) { /* nichts */ }
+    S.push = { geprueft: true, an: false };
+    if (!still) { toast('Benachrichtigungen ausgeschaltet.'); render(); }
   }
 
   // ── Fenster (Formulare) ─────────────────────────────────────
@@ -1363,7 +1438,7 @@
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
     nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.']],
-    mehr: [['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
+    mehr: [['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
   function hilfeHtml(bereich) {
     const teile = (HILFE[bereich] || []).concat(bereich !== 'allgemein' ? HILFE.allgemein : []);
@@ -1843,6 +1918,15 @@
     'akt-zeit': (el) => { const E = aktEinstellung(); E.zeit = E.zeit === el.dataset.z ? '' : el.dataset.z; speichere('volo.akt', E); S.aktAlle = false; render(); },
     'akt-reset': () => { S.akt = { zeit: '', bereich: '', sort: aktEinstellung().sort }; speichere('volo.akt', S.akt); render(); },
     'akt-alle': () => { S.aktAlle = !S.aktAlle; render(); },
+    'push-ein': () => pushEin(),
+    'push-aus': () => pushAus(false),
+    'push-test': async () => {
+      try {
+        const r = await api({ action: 'push_test', key: S.auth.key });
+        if (!r.ok) throw new Error(r.fehler);
+        toast(r.gesendet ? 'Test gesendet. Die Benachrichtigung kommt in wenigen Sekunden.' : 'Kein Gerät erreicht. Bitte aus- und wieder einschalten.');
+      } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
+    },
     'termine-alle': () => { S.termineAlle = !S.termineAlle; render(); },
     'vorlage-bearbeiten': (el) => { S.modal = { typ: 'vorlage', anlass: el.dataset.anlass }; render(); },
     'vorlage-standard': () => { const st = VORLAGEN_STANDARD.find((x) => x[1] === S.modal.anlass); const ta = document.querySelector('form[data-form="vorlage"] textarea'); if (ta && st) ta.value = st[2]; },
@@ -2146,7 +2230,12 @@
       const a = r[0] === 'abend' && S.idx && S.idx.abend[r[1]];
       if (a && a.Datum === heute() && !a.Abgeschlossen_am) abgleich();
     }, 20000);
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      // Tipp auf eine Benachrichtigung: zur passenden Seite springen
+      navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ziel) location.hash = e.data.ziel; });
+    }
+    if (S.auth) metaSpeichern();
   }
   window.VOLO_DEBUG = { S: S, punkte: (id) => punkte(person(id)) };
   start();
