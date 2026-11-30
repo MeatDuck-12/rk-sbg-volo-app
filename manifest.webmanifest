@@ -1,0 +1,17 @@
+{
+  "name": "Volo-App RK Seiersberg",
+  "short_name": "Volo-App",
+  "description": "Volontäre, Übungsabende und Stunden der Ortsstelle Seiersberg",
+  "lang": "de",
+  "start_url": "./#/aktuell",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F2EF",
+  "theme_color": "#C8001A",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
