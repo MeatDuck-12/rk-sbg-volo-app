@@ -4,9 +4,18 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.6.1';
+  const APP_VERSION = '0.6.2';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.6.2', datum: '2026-11-30', punkte: [
+      'Nutzerkonten lassen sich jetzt auch löschen, nicht nur sperren.',
+      'Neues App-Symbol im Stil der Volo-Doks-App: Kreuz mit Volo-Abzeichen.',
+      'Einheitlicher Stil: Bearbeiten durch Antippen der Zeile (Stift als Hinweis), Rückfragen im App-Fenster, Löschen immer in roter Schrift und mit „Rückgängig“, Filter überall als Auswahllisten.',
+      'Getestet mit absichtlicher Fehlbedienung: Eingaben bleiben bei Hinweisen erhalten, Doppeltipp löst nichts darunter aus, schmale Handys mit großer Schrift laufen nicht mehr über.',
+      'Meldungen einheitlich und gut lesbar: Bestätigungen hell, Hinweise gelb, mit „Rückgängig“ hell mit Knopf.',
+      'Mehr nachträglich änderbar: Tätigkeiten, Aufgaben und Zuteilungen löschen, Personen wieder aufnehmen und Ende korrigieren, Zusagen selbst eintragen, „übermittelt“ zurücknehmen, Datum beim Abhaken ändern.',
+      'Übungen: lange drücken (oder „Auswählen“) für Mehrfachauswahl und gemeinsames Löschen.',
+      'Eigene Nachrichtenvorlagen mit Kategorie und Textbausteinen, auswählbar beim Erinnern und bei der Einladung.'] },
     { v: '0.6.1', datum: '2026-11-30', punkte: [
       'Dokumente / Anleitungen: PDFs öffnen sich direkt in der App (mit Zoom). Alternativ im PDF-Reader des Handys öffnen oder senden.',
       'Das „?“ in jedem Bereich öffnet das passende Kapitel der App-Anleitung.'] },
@@ -126,12 +135,15 @@
     else if (n.startsWith('0')) n = '43' + n.slice(1);
     return n;
   }
+  const TOAST_HINWEIS = /^(Nicht möglich|PDF nicht|Keine |Kein |Bitte |Falsche|Die PINs|Die Ziffern|Höchstens|Anmeldeschluss vorbei|Das Ende|Der Anmeldeschluss|Der Text|Bei „Sonstiges|„bis“|Dafür braucht|Für |Deine Rolle|Dieses Gerät|Dieses Handy|Teilen nicht|Kopieren nicht|Speicher|Eine Änderung war|Zu viele|Mindestens|Ungültig|Die Stunden|Gespeichert\. Teilen)/;
   let toastTimer = null;
   function toast(text, knopf, fn, art) {
     S.toastText = text;
     let el = document.querySelector('.toast');
     if (!el) { el = document.createElement('div'); el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    el.className = 'toast' + (art === 'dezent' ? ' dezent' : '');
+    // Einheitliche Arten: Bestätigung (hell), Hinweis/Fehler (gelb), mit Aktion (hell + Knopf)
+    if (!art) art = knopf ? 'aktion' : TOAST_HINWEIS.test(text) ? 'hinweis' : 'dezent';
+    el.className = 'toast t-' + art;
     el.textContent = text;
     if (knopf && fn) {
       const b = document.createElement('button');
@@ -140,7 +152,7 @@
       el.appendChild(b);
     }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.remove(); }, knopf ? 6500 : art === 'dezent' ? 1800 : 3200);
+    toastTimer = setTimeout(() => { el.remove(); }, knopf ? 6500 : art === 'hinweis' ? 4500 : 2200);
   }
 
   // ── Icons ────────────────────────────────────────────────────
@@ -211,6 +223,27 @@
     abgleichBald();
     return true;
   }
+  // Rückfrage im App-Stil statt Handy-Dialog. Der Knopf heißt wie die Aktion in der Frage („… löschen?“ → „Löschen“).
+  function frage(text, knopf) {
+    return new Promise((fertig) => {
+      const verben = [['endgültig löschen', 'Löschen', 1], ['löschen', 'Löschen', 1], ['entfernen', 'Entfernen', 1], ['sperren', 'Sperren', 1], ['abmelden', 'Abmelden', 1], ['zurücksetzen', 'Zurücksetzen', 0], ['zurücknehmen', 'Zurücknehmen', 0], ['aufnehmen', 'Aufnehmen', 0], ['markieren', 'Markieren', 0]];
+      const kopfText = String(text).split('\n')[0];
+      const v = verben.find((x) => kopfText.indexOf(x[0] + '?') >= 0 || kopfText.indexOf(x[0] + ' ') >= 0 && kopfText.indexOf('?') > kopfText.indexOf(x[0]));
+      const ja = knopf || (v ? v[1] : 'Ja'); const gefahr = v ? v[2] : 0;
+      const absaetze = String(text).split(/\n\n+/);
+      const box = document.createElement('div'); box.className = 'frage-ueberlagerung'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
+      box.innerHTML = '<div class="frage-fenster"><div class="frage-text">' + absaetze.map((a, i) => '<p' + (i ? ' class="frage-zusatz' + (/^Achtung/.test(a) ? ' achtung' : '') + '"' : '') + '>' + esc(a).replace(/\n/g, '<br>') + '</p>').join('') + '</div>' +
+        '<div class="frage-knoepfe"><button type="button" class="knopf" data-f="nein">Abbrechen</button><button type="button" class="knopf ' + (gefahr ? 'gefahr-voll' : 'haupt') + '" data-f="ja">' + esc(ja) + '</button></div></div>';
+      const zu = (ok) => { box.remove(); document.removeEventListener('keydown', taste, true); S.klickSperre = Date.now() + 300; fertig(ok); };
+      const taste = (e) => { if (e.key === 'Escape') { e.preventDefault(); zu(false); } };
+      box.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-f]'); if (b) zu(b.dataset.f === 'ja'); else if (e.target === box) zu(false); });
+      document.addEventListener('keydown', taste, true);
+      document.body.appendChild(box); box.querySelector('[data-f="nein"]').focus();
+    });
+  }
+  // Gelöschte Zeilen merken, damit „Rückgängig“ sie vollständig wiederherstellen kann
+  function zeilenKopie(blatt, rows) { return rows.map((r) => [blatt, Object.assign({}, r)]); }
+  function wiederherstellen(kopien) { kopien.forEach(([b, r]) => aendern(b, r)); render(); }
   function signaturSpeichern(anwesenheitId, dataUrl) {
     if (!kannSchreiben()) return;
     S.queue.push({ opId: uid('op'), typ: 'signatur', anwesenheitId: anwesenheitId, dataUrl: dataUrl, ts: jetztIso() });
@@ -291,8 +324,8 @@
       abmelden(true);
     }
   }
-  function abmelden(still) {
-    if (!still && !confirm('Dieses Gerät abmelden? Noch nicht abgeglichene Änderungen gehen verloren.')) return;
+  async function abmelden(still) {
+    if (!still && !(await frage('Dieses Gerät abmelden? Noch nicht abgeglichene Änderungen gehen verloren.'))) return;
     try { pushAus(true); caches.delete('volo-meta'); } catch (e) { /* egal */ }
     Object.values(LS).forEach((k) => { if (k !== LS.schrift) localStorage.removeItem(k); });
     sessionStorage.clear();
@@ -307,7 +340,7 @@
   function nutzerName(id) { const n = S.idx.nutzer[id]; return n ? n.Name : id; }
   function name(p) { return (p.Vorname || '') + ' ' + (p.Nachname || ''); }
   function aktivePersonen() { return D().Personen.filter((p) => p.Status === 'Interessent' || p.Status === 'In Ausbildung'); }
-  function aktiveNutzer() { return D().Nutzer.filter((n) => n.Aktiv !== 'nein' && n.Rolle !== 'Ortsstellenleitung'); }
+  function aktiveNutzer() { return D().Nutzer.filter((n) => n.Aktiv !== 'nein' && n.Aktiv !== 'geloescht' && n.Rolle !== 'Ortsstellenleitung'); }
   function einstellung(k, std) { const e = D().Einstellungen.find((x) => x.Schluessel === k); return e && e.Wert !== '' ? String(e.Wert) : std; }
   function anfFuer(status) {
     return D().Anforderungen.filter((a) => a.Aktiv !== 'nein' && a.Gilt_fuer_Status === status)
@@ -425,6 +458,16 @@
     V10: { anlass: 'Erinnerung Übungsabend', text: 'Erinnerung: Morgen ist Übungsabend!\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nWer noch nicht geantwortet hat, bitte kurz zu- oder absagen:\n{Link}' },
     V11: { text: 'Hallo {Vorname}, kommst du zum Übungsabend am {Datum} ({Zeit} Uhr)? Bitte kurz zu- oder absagen: {Link}' },
   };
+  // Kategorien für Vorlagen: bestimmen, wo die Vorlage angeboten wird und welche Textbausteine passen
+  const VORLAGEN_KAT = {
+    person: { name: 'Erinnerung an eine Person', wo: 'beim „Erinnern“ auf der Personenkarte', platz: ['Vorname', 'Nachname', 'Termin', 'Beginn', 'Anmeldeschluss', 'Punkt'] },
+    uebung: { name: 'Übung: Nachricht an die Gruppe', wo: 'bei „Einladung“ in der Übung', platz: ['Datum', 'Zeit', 'Thema', 'Kursleiter', 'Link'] },
+    'uebung-person': { name: 'Übung: Nachricht an eine Person', wo: 'beim Nachfragen einzelner Personen in der Einladung', platz: ['Vorname', 'Datum', 'Zeit', 'Thema', 'Link'] },
+  };
+  const PLATZ_TEXT = { Vorname: 'Vorname', Nachname: 'Nachname', Termin: 'Kurs/Termin', Beginn: 'Beginn', Anmeldeschluss: 'Anmeldeschluss', Antritt: 'Antritt (WH)', Punkt: 'offener Punkt', Termine: 'mögliche Termine', Plan: 'Ausbildungsplan',
+    Datum: 'Datum', Zeit: 'Uhrzeit', Thema: 'Thema', Kursleiter: 'Kursleiter', Link: 'Zusage-Link', Punkte: 'Liste der Punkte' };
+  function standardKat(anlass) { return /Einladung Übung|Erinnerung Übung/.test(anlass) ? 'uebung' : anlass === 'Zusage nachfragen' ? 'uebung-person' : 'person'; }
+  function eigeneVorlagen(kat) { const std = VORLAGEN_STANDARD.map((x) => x[0]); return D().Vorlagen.filter((v) => std.indexOf(v.ID) < 0 && v.Aktiv !== 'nein' && (!kat || v.Kategorie === kat)); }
   function vorlage(anlass) {
     const v = D().Vorlagen.find((x) => x.Anlass === anlass && x.Aktiv !== 'nein');
     if (v) return String(v.Text);
@@ -786,7 +829,7 @@
       '<' + (kannSchreiben() ? 'button data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" class="wachsen text-knopf"' : 'div class="wachsen"') + '><div class="fett" style="' + (a.Erledigt_am ? 'text-decoration:line-through;color:#555' : '') + '">' + esc(a.Titel) + '</div>' +
       '<div class="klein">' + esc([von, an].filter(Boolean).join(' · ') + faellig) + (a.Erledigt_am ? ' · erledigt ' + kurz(a.Erledigt_am) + (a.Erledigt_von ? ' von ' + esc(a.Erledigt_von) : '') : '') + '</div>' +
       (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D;margin-top:0.2rem">' + esc(a.Beschreibung) + '</div>' : '') + (a.Abend_ID && S.idx.abend[a.Abend_ID] ? '<div class="klein">zur Übung ' + kurz(S.idx.abend[a.Abend_ID].Datum) + '</div>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>' +
-      (a.Faellig_am && !a.Erledigt_am && a.Faellig_am < heute() ? pill('miss', 'überfällig') : '') + '</div>';
+      (a.Faellig_am && !a.Erledigt_am && a.Faellig_am < heute() ? pill('miss', 'überfällig') : '') + (kannSchreiben() ? '<button class="stift-knopf" data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" aria-label="Aufgabe bearbeiten">' + ICON.stift + '</button>' : '') + '</div>';
   }
 
   // ── Volontäre ───────────────────────────────────────────────
@@ -795,10 +838,9 @@
     const ausb = aktivePersonen().filter((p) => p.Status === 'In Ausbildung').length;
     const inter = aktivePersonen().filter((p) => p.Status === 'Interessent').length;
     let h = kopf('Volontäre', '', { hilfe: 'volontaere' }).replace('</div><button class="knopf-rund" data-act="hilfe"', '<label class="suche">' + ICON.lupe + '<input type="search" id="suche" placeholder="Name suchen" aria-label="Name suchen" value="' + esc(f.suche) + '"></label></div><button class="knopf-rund" data-act="hilfe"');
-    h += '<main class="inhalt"><div class="auswahl" role="group" aria-label="Filter">' +
-      '<button class="chip ' + (f.ausb ? 'an' : '') + '" aria-pressed="' + f.ausb + '" data-act="filter" data-f="ausb">' + (f.ausb ? '✓ ' : '') + 'In Ausbildung · ' + ausb + '</button>' +
-      '<button class="chip ' + (f.int ? 'an' : '') + '" aria-pressed="' + f.int + '" data-act="filter" data-f="int">' + (f.int ? '✓ ' : '') + 'Interessenten · ' + inter + '</button>' +
-      '<button class="chip ' + (f.offen ? 'an' : '') + '" aria-pressed="' + f.offen + '" data-act="filter" data-f="offen">' + (f.offen ? '✓ ' : '') + 'Offene Punkte</button></div>' +
+    h += '<main class="inhalt"><div class="wahlzeile">' +
+      wahl('v-status', 'Status', [['', 'Alle · ' + (ausb + inter)], ['ausb', 'In Ausbildung · ' + ausb], ['int', 'Interessenten · ' + inter]], f.ausb === f.int ? '' : f.ausb ? 'ausb' : 'int') +
+      wahl('v-offen', 'Anzeigen', [['', 'Alle Punkte'], ['offen', 'Nur offene Punkte']], f.offen ? 'offen' : '') + '</div>' +
       '<div class="wahlzeile">' + wahl('v-sort', 'Sortieren', V_SORT, vSort()) + '</div>' +
       '<div id="liste" style="display:flex;flex-direction:column;gap:0.625rem">' + listeHtml() + '</div>' +
       '<a class="knopf" href="#/historie" style="margin-top:0.5rem">Historie: Abgeschlossene und Ausgeschiedene</a></main>' +
@@ -867,7 +909,8 @@
     if (abwesend(p) || (p.Abwesend_von && p.Abwesend_von > heute())) h += '<div class="hinweis-box">Abwesend ' + lang(p.Abwesend_von) + ' bis ' + lang(p.Abwesend_bis) + (p.Abwesend_Grund ? ' · ' + esc(p.Abwesend_Grund) : '') + '. Erinnerungen sind in dieser Zeit pausiert.</div>';
     if (p.Status === 'Abgeschlossen' || p.Status === 'Ausgeschieden') {
       h += '<div class="karte ' + (p.Status === 'Abgeschlossen' ? 'gruen' : '') + '"><div class="fett">' + esc(p.Status) + ' am ' + lang(p.Ende_am) + '</div>' +
-        (p.Ende_Grund ? '<div>Grund: ' + esc(p.Ende_Grund) + (p.Ende_Kommentar ? ' · ' + esc(p.Ende_Kommentar) : '') + '</div>' : '') + '</div>';
+        (p.Ende_Grund ? '<div>Grund: ' + esc(p.Ende_Grund) + (p.Ende_Kommentar ? ' · ' + esc(p.Ende_Kommentar) : '') + '</div>' : '') +
+        (schreib ? '<div class="knopfreihe"><button class="knopf klein-k" data-act="person-bearbeiten" data-id="' + p.ID + '">Angaben korrigieren</button><button class="knopf klein-k" data-act="wieder-aufnehmen" data-id="' + p.ID + '">Wieder aufnehmen</button></div>' : '') + '</div>';
     }
     if (schreib && p.Status === 'Interessent') h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
     // Punkte
@@ -878,7 +921,7 @@
         if (x.anf) {
           const e = erledigung(p.ID, x.anf.ID);
           h += '<div class="zeile" style="padding:0.55rem 0;' + trenn + '"><button class="haken ' + (e ? 'an' : '') + '" ' + (schreib ? 'data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '"' : 'disabled') + ' aria-label="' + esc(x.anf.Name) + (e ? ' erledigt' : ' offen') + '">' + (e ? '✓' : '') + '</button>' +
-            '<div class="wachsen"><div class="fett">' + esc(x.anf.Name) + '</div><div class="klein t-' + x.st + '">' + (e ? 'erledigt am ' + lang(e.Erledigt_am) : esc(x.text)) + '</div></div></div>';
+            '<div class="wachsen"><div class="fett">' + esc(x.anf.Name) + '</div><div class="klein t-' + x.st + '">' + (e ? 'erledigt am ' + lang(e.Erledigt_am) + (schreib ? ' <button class="dezent mini-link" data-act="erl-datum" data-eid="' + e.ID + '">Datum ändern</button>' : '') : esc(x.text)) + '</div></div></div>';
         } else {
           h += terminBlock(p, x, trenn, schreib);
         }
@@ -914,7 +957,7 @@
     if (z) {
       const t = termin(z.Termin_ID);
       const uebernahme = /^Übernahme/i.test(t.Variante || '');
-      h += '<div class="klein' + (x.st === 'reg' ? ' t-reg' : '') + '" style="padding-left:0.25rem">' + esc((varianteSichtbar(t.Variante) ? t.Variante + ' · ' : '') + lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? '–' + lang(t.Ende) : '')) + (t.Anmeldeschluss ? ' · Anmeldeschluss ' + lang(t.Anmeldeschluss) : '') + (z.Nachmeldung === 'ja' ? ' · Nachmeldung' : '') + (z.Angemeldet_am ? ' · angemeldet am ' + lang(z.Angemeldet_am) : '') + '</div>';
+      h += (schreib ? '<button class="bearb-zeile klein' + (x.st === 'reg' ? ' t-reg' : '') + '" data-act="zut-bearbeiten" data-zid="' + z.ID + '" aria-label="Zuteilung bearbeiten"><span class="wachsen">' : '<div class="klein' + (x.st === 'reg' ? ' t-reg' : '') + '" style="padding-left:0.25rem">') + esc((varianteSichtbar(t.Variante) ? t.Variante + ' · ' : '') + lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? '–' + lang(t.Ende) : '')) + (t.Anmeldeschluss ? ' · Anmeldeschluss ' + lang(t.Anmeldeschluss) : '') + (z.Nachmeldung === 'ja' ? ' · Nachmeldung' : '') + (z.Angemeldet_am ? ' · angemeldet am ' + lang(z.Angemeldet_am) : '') + (schreib ? '</span>' + '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' + '</button>' : '</div>');
     }
     if (z && /^Übernahme/i.test((termin(z.Termin_ID) || {}).Variante || '') && x.st !== 'ok') {
       h += '<div class="hinweis-box" style="padding:0.6rem 0.75rem">Datum aus der alten Tabelle übernommen. Stimmt es nicht, wähle hier den richtigen Termin aus dem Katalog.' +
@@ -928,8 +971,8 @@
     }
     const frueher = (x.alle || []).filter((y) => y !== z && (!x.zut || y.ID !== x.zut.ID));
     if (frueher.length) {
-      h += '<div class="klein">Frühere: ' + frueher.map((y) => { const t = termin(y.Termin_ID); return esc(kurz(t.Beginn) + ' ' + (STATUS_TEXT[y.Ergebnis] || 'offen') + (zahl(y.Antritt) > 1 ? ' (WH' + (zahl(y.Antritt) - 1) + ')' : '')) +
-        (schreib ? ' <button class="knopf klein-k mini" data-act="zut-bearbeiten" data-zid="' + y.ID + '">ändern</button>' : ''); }).join(' · ') + '</div>';
+      h += '<div class="klein">Frühere: ' + frueher.map((y) => { const t = termin(y.Termin_ID); const txt = esc(kurz(t.Beginn) + ' ' + (STATUS_TEXT[y.Ergebnis] || 'offen') + (zahl(y.Antritt) > 1 ? ' (WH' + (zahl(y.Antritt) - 1) + ')' : ''));
+        return schreib ? '<button class="bearb-inline" data-act="zut-bearbeiten" data-zid="' + y.ID + '" aria-label="Frühere Zuteilung bearbeiten">' + txt + ' ' + '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' + '</button>' : txt; }).join(' · ') + '</div>';
     }
     return h + '</div>';
   }
@@ -1028,9 +1071,8 @@
     if (j) pers = pers.filter((p) => String(p.Ende_am).slice(0, 4) === j);
     if (S.histWh) pers = pers.filter(mitWh);
     pers.sort((a, b) => String(b.Ende_am).localeCompare(String(a.Ende_am)));
-    let h = kopf('Historie', '', { zurueck: '#/mehr', hilfe: 'historie' }) + '<main class="inhalt"><div class="auswahl"><button class="chip ' + (!j ? 'an' : '') + '" data-act="hist-jahr" data-j="">Alle</button>' +
-      liste.map((y) => '<button class="chip ' + (j === y ? 'an' : '') + '" data-act="hist-jahr" data-j="' + y + '">' + y + '</button>').join('') +
-      '<button class="chip ' + (S.histWh ? 'an' : '') + '" data-act="hist-wh">' + (S.histWh ? '✓ ' : '') + 'mit Wiederholung</button></div>';
+    let h = kopf('Historie', '', { zurueck: '#/mehr', hilfe: 'historie' }) + '<main class="inhalt"><div class="wahlzeile">' + wahl('hist-jahr', 'Jahr', [['', 'Alle Jahre']].concat(liste.map((y) => [y, y])), j) +
+      wahl('hist-wh', 'Wiederholung', [['', 'Alle'], ['ja', 'Nur mit Wiederholung']], S.histWh ? 'ja' : '') + '</div>';
     if (j) {
       const begonnen = D().Personen.filter((p) => String(p.Community_Eintritt).slice(0, 4) === j);
       const abg = D().Personen.filter((p) => p.Status === 'Abgeschlossen' && String(p.Ende_am).slice(0, 4) === j);
@@ -1061,12 +1103,19 @@
     const vergangen = ab.filter((a) => a.Datum < heute());
     let h = kopf('Übungen', '', { hilfe: 'abend' }) + '<main class="inhalt">' +
       '<div class="knopfreihe">' + (kannSchreiben() ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
+    const ausw = S.abendAuswahl;
     const zeile = (a) => {
       const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
-      return '<a class="karte" href="#/abend/' + a.ID + '" style="text-decoration:none;color:inherit;flex-direction:row;align-items:center"><div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
+      const an = ausw && ausw.has(a.ID);
+      const kopfTag = ausw ? '<button type="button" class="karte abend-zeile waehlbar' + (an ? ' gewaehlt' : '') + '" data-act="abend-waehlen" data-id="' + a.ID + '" aria-pressed="' + !!an + '">' : '<a class="karte abend-zeile" href="#/abend/' + a.ID + '" data-lang="' + a.ID + '">';
+      return kopfTag.replace('class="karte', 'style="text-decoration:none;color:inherit;flex-direction:row;align-items:center" class="karte') + (ausw ? '<span class="kreis' + (an ? ' an' : '') + '" aria-hidden="true">' + (an ? '✓' : '') + '</span>' : '') + '<div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
         '<div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (a.Datum >= heute() && !n ? zusageZahlen(a.ID).ja + ' zugesagt' : n + ' anwesend') + '</div></div>' +
-        (a.Abgeschlossen_am ? (a.Exportiert_am ? pill('ok', 'versendet') : pill('due', 'nicht versendet')) : '') + '</a>';
+        (a.Abgeschlossen_am ? (a.Exportiert_am ? pill('ok', 'versendet') : pill('due', 'nicht versendet')) : '') + (ausw ? '</button>' : '</a>');
     };
+    if (ausw) {
+      h += '<div class="auswahl-leiste"><span class="fett wachsen">' + ausw.size + ' ausgewählt</span><button class="knopf klein-k" data-act="abend-alle-vergangen">Alle vergangenen</button>' +
+        '<button class="knopf klein-k gefahr-text" data-act="abende-loeschen"' + (ausw.size ? '' : ' disabled') + '>Löschen</button><button class="knopf klein-k" data-act="auswahl-ende">Fertig</button></div>';
+    } else if (kannSchreiben() && ab.length) h += '<div class="klein">Tipp: Eine Übung lange drücken (oder <button class="dezent mini-link" data-act="auswahl-start">Auswählen</button>), um mehrere auf einmal zu löschen.</div>';
     if (heuteListe.length) h += '<div class="abschnitt t-miss">Heute</div>' + heuteListe.map(heuteKarte).join('');
     h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine weitere Übung geplant.</div>');
     h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>');
@@ -1130,7 +1179,7 @@
     let h = kopf('Stunden', 'Zusatz-Tätigkeiten', { hilfe: 'stunden' }) + '<main class="inhalt">';
     h += '<a class="knopf statistik-knopf" href="#/statistik">' + ICON.balken + 'Statistik ansehen</a>';
     h += '<div class="monat"><button data-act="monat" data-d="-1" aria-label="Vormonat">‹</button><span class="gross">' + MONATE[+mm - 1] + ' ' + jj + '</span><button data-act="monat" data-d="1" aria-label="Nächster Monat">›</button></div>';
-    h += '<div class="auswahl"><button class="chip ' + (!S.stdPerson ? 'an' : '') + '" data-act="std-person" data-id="">Alle</button>' + nutzer.map((n) => '<button class="chip ' + (S.stdPerson === n.ID ? 'an' : '') + '" data-act="std-person" data-id="' + n.ID + '">' + esc(n.Name) + '</button>').join('') + '</div>';
+    h += '<div class="wahlzeile">' + wahl('std-person', 'Person', [['', 'Alle Personen']].concat(nutzer.map((n) => [n.ID, n.Name])), S.stdPerson || '') + '</div>';
     // Summen pro Person
     h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Jeder kann die Stunden jeder Person als übermittelt markieren, z. B. du für Doris. Das PDF zum Versenden kommt mit dem nächsten Update.') + '</div><div class="karte" style="gap:0">';
     const sichtbar = S.stdPerson ? nutzer.filter((n) => n.ID === S.stdPerson) : nutzer;
@@ -1141,7 +1190,7 @@
       h += '<div class="zeile" style="padding:0.6rem 0;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div></div>' +
         '<span class="gross">' + stundenText(summe) + '</span>' +
         (rows.length && kannSchreiben() ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
-        (rows.length && !alle && kannSchreiben() ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? pill('ok', 'erledigt') : '') + '</div>';
+        (rows.length && !alle && kannSchreiben() ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? (kannSchreiben() ? '<button class="pill s-ok pill-knopf" data-act="uebermittelt-zurueck" data-id="' + n.ID + '" title="Zurücknehmen">✓ erledigt</button>' : pill('ok', 'erledigt')) : '') + '</div>';
     });
     h += '</div>';
     if (!S.stdPerson && kannSchreiben() && stundenPersonen(m).length > 1) h += '<button class="knopf" data-act="stunden-gemeinsam" data-monat="' + m + '">Gemeinsam als ein PDF versenden</button>';
@@ -1150,7 +1199,7 @@
     eintraege.forEach((t) => {
       const wer = tp.filter((x) => x.Taetigkeit_ID === t.ID).map((x) => nutzerName(x.Nutzer_ID));
       h += '<button class="liste-eintrag" ' + (kannSchreiben() ? 'data-act="taet-bearbeiten" data-id="' + t.ID + '"' : '') + '><div class="datum-box"><span>' + wochentag(t.Datum).toUpperCase() + '</span><b>' + kurz(t.Datum) + '</b></div>' +
-        '<div class="wachsen"><div class="fett">' + esc(t.Bemerkung || 'Tätigkeit') + '</div><div class="klein">' + esc((t.Von || '') + (t.Bis ? '–' + t.Bis : '') + ' · ' + wer.join(' & ')) + '</div></div><span class="gross">' + stundenText(zahl(t.Stunden)) + '</span></button>';
+        '<div class="wachsen"><div class="fett">' + esc(t.Bemerkung || 'Tätigkeit') + '</div><div class="klein">' + esc((t.Von || '') + (t.Bis ? '–' + t.Bis : '') + ' · ' + wer.join(' & ')) + '</div></div><span class="gross">' + stundenText(zahl(t.Stunden)) + '</span>' + (kannSchreiben() ? '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' : '') + '</button>';
     });
     return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="taet-neu">' + ICON.plus + 'Tätigkeit</button>' : '') + leiste('stunden');
   }
@@ -1197,22 +1246,27 @@
       ts.forEach((t) => {
         const n = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
         h += '<' + (kannSchreiben() ? 'button data-act="termin-bearbeiten" data-id="' + t.ID + '"' : 'div') + ' class="karte liste-eintrag" style="flex-direction:row;align-items:center;text-align:left;width:100%;border:0;font:inherit;color:inherit' + (String(t.Ende || t.Beginn) < heute() ? ';opacity:0.6' : '') + '"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + '</div><div class="klein">' + esc([t.Variante, t.Anmeldeschluss ? 'Anmeldeschluss ' + lang(t.Anmeldeschluss) : 'kein Anmeldeschluss'].filter(Boolean).join(' · ')) + '</div></div>' + (n ? pill('reg', n + ' zugeteilt') : '') +
-          (kannSchreiben() ? '<span aria-hidden="true" style="color:#999;font-size:1.3rem">›</span>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>';
+          (kannSchreiben() ? '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>';
       });
     });
     if (nVorbei) h += '<button class="dezent" data-act="termine-alle">' + (S.termineAlle ? 'Vergangene Termine ausblenden' : 'Vergangene Termine anzeigen (' + nVorbei + ')') + '</button>';
     return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="termin-neu">' + ICON.plus + 'Termin</button>' : '') + leiste('mehr');
   }
   function seiteVorlagen() {
-    let h = kopf('Nachrichtenvorlagen', '', { zurueck: '#/mehr', hilfe: 'vorlagen' }) + '<main class="inhalt"><div class="klein">Diese Texte schlägt die App beim Erinnern und Teilen vor. Vor dem Senden kannst du sie jedes Mal noch anpassen.</div>';
-    VORLAGEN_STANDARD.forEach((st) => {
-      const v = D().Vorlagen.find((x) => x.Anlass === st[1]);
-      const text = v ? String(v.Text) : st[2];
-      h += '<' + (kannSchreiben() ? 'button data-act="vorlage-bearbeiten" data-anlass="' + esc(st[1]) + '"' : 'div') + ' class="karte liste-eintrag" style="flex-direction:column;align-items:stretch;text-align:left;width:100%;border:0;font:inherit;color:inherit;gap:0.3rem">' +
-        '<div class="zeile"><span class="fett wachsen">' + esc(st[1]) + '</span>' + (v && String(v.Text) !== st[2] ? pill('reg', 'angepasst') : '') + '</div>' +
-        '<div class="klein" style="white-space:pre-wrap;color:#3D3D3D">' + esc(text) + '</div></' + (kannSchreiben() ? 'button' : 'div') + '>';
+    let h = kopf('Nachrichtenvorlagen', '', { zurueck: '#/mehr', hilfe: 'vorlagen' }) + '<main class="inhalt"><div class="klein">Diese Texte schlägt die App beim Erinnern und Teilen vor. Vor dem Senden kannst du sie jedes Mal noch anpassen. Mit „+ Vorlage“ legst du eigene an.</div>';
+    const karte = (titel, text, attr, pillHtml) => '<' + (kannSchreiben() ? 'button ' + attr : 'div') + ' class="karte liste-eintrag" style="flex-direction:column;align-items:stretch;text-align:left;width:100%;border:0;font:inherit;color:inherit;gap:0.3rem">' +
+      '<div class="zeile"><span class="fett wachsen">' + esc(titel) + '</span>' + (pillHtml || '') + '</div><div class="klein" style="white-space:pre-wrap;color:#3D3D3D">' + esc(text) + '</div></' + (kannSchreiben() ? 'button' : 'div') + '>';
+    Object.keys(VORLAGEN_KAT).forEach((k) => {
+      const std = VORLAGEN_STANDARD.filter((st) => standardKat(st[1]) === k);
+      const eig = eigeneVorlagen(k);
+      h += '<div class="abschnitt">' + esc(VORLAGEN_KAT[k].name) + '</div>';
+      std.forEach((st) => { const v = D().Vorlagen.find((x) => x.Anlass === st[1]); h += karte(st[1], v ? String(v.Text) : st[2], 'data-act="vorlage-bearbeiten" data-anlass="' + esc(st[1]) + '"', v && String(v.Text) !== st[2] ? pill('reg', 'angepasst') : ''); });
+      eig.forEach((v) => { h += karte(v.Anlass, String(v.Text), 'data-act="vorlage-eigen" data-id="' + esc(v.ID) + '"', pill('ok', 'eigene')); });
     });
-    return h + '</main>' + leiste('mehr');
+    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="vorlage-neu">' + ICON.plus + 'Vorlage</button>' : '') + leiste('mehr');
+  }
+  function bausteine(platz) {
+    return '<div class="feld">Textbausteine einfügen<div class="auswahl">' + platz.map((k) => '<button type="button" class="chip baustein" data-act="baustein" data-k="' + k + '">+ ' + esc(PLATZ_TEXT[k] || k) + '</button>').join('') + '</div><span class="klein">Antippen fügt den Baustein an der Cursor-Stelle ein. Beim Senden wird er durch den echten Wert ersetzt.</span></div>';
   }
   function seiteNutzer() {
     if (!istAdmin()) return kopf('Nutzer', '', { zurueck: '#/mehr' }) + '<main class="inhalt"><div class="leer">Nur für den Admin.</div></main>';
@@ -1221,12 +1275,13 @@
       h += '<div class="karte gelb"><div class="fett">Einladung für ' + esc(S.einladungLink.name) + '</div><div class="klein">Gültig bis ' + esc(zeitstempel(S.einladungLink.bis)) + ', nur einmal verwendbar.</div><div style="word-break:break-all;font-size:0.9rem">' + esc(S.einladungLink.link) + '</div>' +
         '<div class="knopfreihe"><a class="knopf haupt" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Deine Einladung zur Volo-App RK Seiersberg (48 h gültig): ' + S.einladungLink.link) + '">Per WhatsApp schicken</a><button class="knopf" data-act="kopieren" data-text="' + esc(S.einladungLink.link) + '">Kopieren</button></div></div>';
     }
-    D().Nutzer.forEach((n) => {
+    D().Nutzer.filter((n) => n.Aktiv !== 'geloescht').forEach((n) => {
       h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(n.Name) + '</div><div class="klein">' + esc(n.Rolle) + (n.Aktiv === 'nein' ? ' · gesperrt' : '') + '</div></div></div>' +
         '<div class="knopfreihe"><button class="knopf" data-act="einladen" data-id="' + n.ID + '">' + (n.Aktiv === 'nein' ? 'Neu einladen' : 'Gerät hinzufügen') + '</button>' +
-        (n.ID !== S.auth.ich.ID && n.Aktiv !== 'nein' ? '<button class="knopf" data-act="sperren" data-id="' + n.ID + '">Sperren</button>' : '') + '</div></div>';
+        (n.ID !== S.auth.ich.ID && n.Aktiv !== 'nein' ? '<button class="knopf" data-act="sperren" data-id="' + n.ID + '">Sperren</button>' : '') +
+        '</div>' + (n.ID !== S.auth.ich.ID ? '<button class="dezent loeschen-link" type="button" data-act="nutzer-loeschen" data-id="' + n.ID + '">Nutzer löschen</button>' : '') + '</div>';
     });
-    h += '<div class="klein">Einladungen und Sperren brauchen eine Internetverbindung.</div>';
+    h += '<div class="klein">Einladungen, Sperren und Löschen brauchen eine Internetverbindung. Gelöschte Nutzer mit eingetragenen Stunden bleiben in Nachweisen und Statistik mit Namen erhalten.</div>';
     return h + '</main><button class="fab" data-act="nutzer-neu">' + ICON.plus + 'Nutzer</button>' + leiste('mehr');
   }
   function seiteMehr() {
@@ -1737,7 +1792,8 @@
         return fenster(m.id ? 'Person bearbeiten' : 'Neue Person', '<form data-form="person" style="display:flex;flex-direction:column;gap:0.75rem">' +
           '<div class="felder2">' + feld('Vorname', 'Vorname', p.Vorname, 'text', 'required') + feld('Nachname', 'Nachname', p.Nachname, 'text', 'required') + '</div>' +
           feld('Telefon', 'Telefon', p.Telefon, 'tel', 'placeholder="0664 …"') +
-          (m.id ? '' : auswahlFeld('Status', 'Status', ['Interessent', 'In Ausbildung'], p.Status)) +
+          ((!m.id || p.Status === 'Interessent' || p.Status === 'In Ausbildung') ? auswahlFeld('Status', 'Status', ['Interessent', 'In Ausbildung'], p.Status) : '') +
+          (m.id && (p.Status === 'Abgeschlossen' || p.Status === 'Ausgeschieden') ? '<div class="felder2">' + feld(p.Status + ' am', 'Ende_am', p.Ende_am, 'date') + (p.Status === 'Ausgeschieden' ? auswahlFeld('Grund', 'Ende_Grund', GRUENDE, p.Ende_Grund || 'Kein Interesse') : '<span></span>') + '</div>' + (p.Status === 'Ausgeschieden' ? feld('Kommentar', 'Ende_Kommentar', p.Ende_Kommentar) : '') : '') +
           feld('Kurzbemerkung (für die Übersicht, max. 40 Zeichen)', 'Bemerkung_kurz', p.Bemerkung_kurz, 'text', 'maxlength="40"') +
           '<label class="feld">Notiz (ausführlich, nur auf der Karte)<textarea name="Bemerkung">' + esc(p.Bemerkung || '') + '</textarea></label>' +
           (m.id ? feld('Dienstnummer (optional)', 'Dienstnummer', p.Dienstnummer) + '<div class="felder2">' + feld('In Community seit', 'Community_Eintritt', p.Community_Eintritt, 'date') + feld('Daten weitergeleitet am', 'Daten_weitergeleitet', p.Daten_weitergeleitet, 'date') + '</div>' +
@@ -1789,7 +1845,8 @@
         const t = termin(z.Termin_ID);
         const opt = t.Art === 'Prüfung' ? ['bestanden', 'nicht bestanden', 'verpasst'] : ['teilgenommen', 'verpasst'];
         if (m.voll) {
-          return fenster('Status ändern · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(lang(t.Beginn)) + '</p>' + statusWahl(z, t.Art, true) + '<div class="klein">Jede Änderung steht im Verlauf und lässt sich rückgängig machen.</div>');
+          return fenster('Zuteilung · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(terminName(t) + ' ' + lang(t.Beginn)) + '</p>' + statusWahl(z, t.Art, true) +
+            '<div class="klein">Jede Änderung steht im Verlauf.</div><button class="dezent loeschen-link" type="button" data-act="zut-entfernen" data-zid="' + z.ID + '">Zuteilung entfernen (falsch eingetragen)</button>');
         }
         return fenster('Ergebnis · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(lang(t.Beginn)) + '</p><div class="knopfreihe" style="flex-direction:column">' +
           opt.map((o) => '<button class="knopf ' + (o === 'bestanden' || o === 'teilgenommen' ? 'gruen' : '') + '" style="min-height:3.25rem" data-act="ergebnis-setzen" data-zid="' + z.ID + '" data-e="' + o + '">' + esc(STATUS_TEXT[o]) + '</button>').join('') + '</div>');
@@ -1800,10 +1857,15 @@
         if (!m.ausw && m.text === undefined) { const erst = offen.slice().sort(dringVergleich)[0]; m.ausw = erst ? [offen.indexOf(erst)] : []; }
         const ausw = (m.ausw || []).filter((i) => offen[i]).sort((a, b) => a - b);
         const gewaehlt = ausw.map((i) => offen[i]);
-        const text = m.text !== undefined ? m.text : gewaehlt.length ? sammelNachricht(p, gewaehlt) : 'Hallo ' + p.Vorname + ', ';
-        const anlass = m.anlass || (gewaehlt.length > 1 ? 'Sammel-Erinnerung (' + gewaehlt.map(vorlageFuer).join(', ') + ')' : gewaehlt.length ? vorlageFuer(gewaehlt[0]) : '');
+        const eigene = m.anlass ? [] : eigeneVorlagen('person');
+        const ev = m.vorlageId && eigene.find((v) => v.ID === m.vorlageId);
+        const pk0 = gewaehlt[0] || {}, z0 = pk0.zut, t0 = z0 && termin(z0.Termin_ID);
+        const text = m.text !== undefined ? m.text : ev ? fuellen(ev.Text, { Vorname: p.Vorname || '', Nachname: p.Nachname || '', Termin: t0 ? terminName(t0) : (pk0.art || ''), Beginn: t0 ? lang(t0.Beginn) : '', Anmeldeschluss: t0 ? lang(t0.Anmeldeschluss) : '', Punkt: gewaehlt.map((x) => x.anf ? x.anf.Name : x.art).filter(Boolean).join(', ') })
+          : gewaehlt.length ? sammelNachricht(p, gewaehlt) : 'Hallo ' + p.Vorname + ', ';
+        const anlass = m.anlass || (ev ? ev.Anlass + ' (eigene)' : gewaehlt.length > 1 ? 'Sammel-Erinnerung (' + gewaehlt.map(vorlageFuer).join(', ') + ')' : gewaehlt.length ? vorlageFuer(gewaehlt[0]) : '');
         return fenster(m.titel || (p.Vorname + ' erinnern'), (offen.length && !m.anlass ? '<div class="klein">Woran erinnern? Mehrere möglich.</div><div class="auswahl">' + offen.map((x, i) => { const an = ausw.indexOf(i) >= 0; return '<button class="chip ' + (an ? 'an' : '') + '" aria-pressed="' + an + '" data-act="erinnern-punkt" data-id="' + p.ID + '" data-i="' + i + '">' + (an ? '✓ ' : '') + esc(x.kurz) + '</button>'; }).join('') +
           (offen.length > 1 ? '<button class="chip" data-act="erinnern-alle">' + (ausw.length === offen.length ? 'Keine' : 'Alle') + '</button>' : '') + '</div>' : '') +
+          (eigene.length ? '<label class="feld">Vorlage<select data-wahl="erinnern-vorlage"><option value="">Passend zum Punkt (automatisch)</option>' + eigene.map((v) => '<option value="' + esc(v.ID) + '"' + (v.ID === m.vorlageId ? ' selected' : '') + '>' + esc(v.Anlass) + '</option>').join('') + '</select></label>' : '') +
           '<label class="feld">Nachricht<textarea id="erinnern-text" style="min-height:8rem">' + esc(text) + '</textarea></label>' +
           (anlass ? '<div class="klein">Vorlage: <b>' + esc(anlass) + '</b> · <a href="#/vorlagen">Vorlagen bearbeiten</a></div>' : '') + '<div class="knopfreihe"><button class="knopf haupt" data-act="senden-wa" data-id="' + p.ID + '">WhatsApp</button><button class="knopf" data-act="senden-sms" data-id="' + p.ID + '">SMS</button></div>');
       }
@@ -1812,7 +1874,7 @@
         return fenster(m.id ? 'Übung bearbeiten' : 'Neue Übung', '<form data-form="abend" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', a.Datum, 'date', 'required') +
           '<div class="felder2">' + feld('Von', 'Von', a.Von, 'time') + feld('Bis', 'Bis', a.Bis, 'time') + '</div>' + feld('Thema', 'Thema', a.Thema, 'text', 'placeholder="z. B. Reanimation"') +
           auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) + '<button class="knopf haupt breit" type="submit">Speichern</button>' +
-          (m.id ? '<button class="dezent" type="button" data-act="abend-loeschen" data-id="' + esc(m.id) + '">Übung löschen</button>' : '') + '</form>');
+          (m.id ? '<button class="dezent loeschen-link" type="button" data-act="abend-loeschen" data-id="' + esc(m.id) + '">Übung löschen</button>' : '') + '</form>');
       }
       case 'zeit': {
         const w = d.Anwesenheiten.find((x) => x.ID === m.wid);
@@ -1829,7 +1891,7 @@
         return fenster(m.id ? 'Tätigkeit bearbeiten' : 'Neue Tätigkeit', '<form data-form="taet" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', t.Datum, 'date', 'required') +
           '<div class="felder2">' + feld('Von', 'Von', t.Von, 'time', 'data-calc') + feld('Bis', 'Bis', t.Bis, 'time', 'data-calc') + '</div>' + feld('Stunden', 'Stunden', t.Stunden !== undefined && t.Stunden !== '' ? String(t.Stunden).replace('.', ',') : '', 'text', 'inputmode="decimal" required') +
           feld('Was wurde gemacht?', 'Bemerkung', t.Bemerkung, 'text', 'required') + '<div class="feld">Wer war dabei?<div class="auswahl">' + aktiveNutzer().map((n) => '<label class="chip" style="display:inline-flex;align-items:center;gap:0.4rem"><input type="checkbox" name="wer" value="' + n.ID + '" ' + (wer.indexOf(n.ID) >= 0 ? 'checked' : '') + ' style="accent-color:#C8001A">' + esc(n.Name) + '</label>').join('') + '</div></div>' +
-          '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
+          '<button class="knopf haupt breit" type="submit">Speichern</button>' + (m.id ? '<button class="dezent loeschen-link" type="button" data-act="taet-loeschen" data-id="' + esc(m.id) + '">Tätigkeit löschen</button>' : '') + '</form>');
       }
       case 'aufgabe': {
         const au = m.id ? d.Aufgaben.find((x) => x.ID === m.id) : null;
@@ -1842,7 +1904,7 @@
           '<label class="feld">Notiz (optional)<textarea name="Beschreibung">' + esc(au ? au.Beschreibung : '') + '</textarea></label>' +
           (au ? '<div class="klein">Angelegt von ' + esc(nutzerName(au.Von_Nutzer)) + (au.Angelegt_am ? ' am ' + lang(au.Angelegt_am) : '') + '</div>' : '') +
           '<button class="knopf haupt breit" type="submit">' + (au ? 'Speichern' : 'Aufgabe zuweisen') + '</button>' +
-          (au ? '<button class="knopf breit" type="button" data-act="aufgabe-erledigt" data-id="' + au.ID + '" data-zu="1">' + (au.Erledigt_am ? 'Wieder öffnen' : 'Als erledigt markieren') + '</button>' : '') + '</form>');
+          (au ? '<button class="knopf breit" type="button" data-act="aufgabe-erledigt" data-id="' + au.ID + '" data-zu="1">' + (au.Erledigt_am ? 'Wieder öffnen' : 'Als erledigt markieren') + '</button><button class="dezent loeschen-link" type="button" data-act="aufgabe-loeschen" data-id="' + au.ID + '">Aufgabe löschen</button>' : '') + '</form>');
       }
       case 'termin': {
         const t = m.id ? termin(m.id) : { Art: 'Block 1', Ort: 'Bildungszentrum Graz, Hergottwiesgasse 281, 8055 Graz' };
@@ -1852,9 +1914,14 @@
           feld('Ort', 'Ort', t.Ort) + feld('Bemerkung (optional)', 'Bemerkung', t.Bemerkung) +
           (n ? '<div class="hinweis-box">' + n + ' Person' + (n > 1 ? 'en sind' : ' ist') + ' diesem Termin zugeteilt. Änderungen gelten für alle, Fristen werden neu berechnet.</div>' : '') +
           '<button class="knopf haupt breit" type="submit">Speichern</button>' +
-          (m.id ? '<button class="dezent" type="button" data-act="termin-entfernen" data-id="' + esc(m.id) + '">Aus dem Katalog entfernen</button>' : '') + '</form>');
+          (m.id ? '<button class="dezent loeschen-link" type="button" data-act="termin-entfernen" data-id="' + esc(m.id) + '">Aus dem Katalog entfernen</button>' : '') + '</form>');
       }
       case 'zusagen': return fensterZusagen(m);
+      case 'erl-datum': {
+        const e = d.Erledigungen.find((x) => x.ID === m.eid);
+        const an = e && d.Anforderungen.find((x) => x.ID === e.Anforderung_ID);
+        return fenster('Erledigt am', '<form data-form="erl-datum" style="display:flex;flex-direction:column;gap:0.75rem"><p style="margin:0">' + esc((an ? an.Name : '') + ' · ' + (e ? name(person(e.Person_ID)) : '')) + '</p>' + feld('Datum', 'datum', e ? e.Erledigt_am : heute(), 'date', 'required max="' + heute() + '"') + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
+      }
       case 'neue-aufgaben': return fenster(m.liste.length === 1 ? 'Neue Aufgabe für dich' : m.liste.length + ' neue Aufgaben für dich',
         m.liste.map((a) => '<div class="karte"><div class="fett">' + esc(a.Titel) + '</div><div class="klein">von ' + esc(nutzerName(a.Von_Nutzer)) + (a.Faellig_am ? ' · bis ' + esc(wochentag(a.Faellig_am) + ' ' + lang(a.Faellig_am)) : '') +
           (a.Abend_ID && S.idx.abend[a.Abend_ID] ? ' · zur Übung ' + kurz(S.idx.abend[a.Abend_ID].Datum) : '') + '</div>' + (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D">' + esc(a.Beschreibung) + '</div>' : '') + '</div>').join('') +
@@ -1862,9 +1929,20 @@
       case 'vorlage': {
         const st = VORLAGEN_STANDARD.find((x) => x[1] === m.anlass);
         const v = d.Vorlagen.find((x) => x.Anlass === m.anlass);
-        return fenster(m.anlass, '<form data-form="vorlage" style="display:flex;flex-direction:column;gap:0.75rem"><label class="feld">Text<textarea name="Text" style="min-height:9rem">' + esc(v ? v.Text : st[2]) + '</textarea></label>' +
-          '<div class="klein">Platzhalter: ' + (PLATZHALTER[m.anlass] || []).map((k) => '{' + k + '}').join(' ') + '. Sie werden beim Senden automatisch ersetzt.</div>' +
+        return fenster(m.anlass, '<form data-form="vorlage" style="display:flex;flex-direction:column;gap:0.75rem"><label class="feld">Text<textarea name="Text" id="vorlage-text" style="min-height:9rem">' + esc(v ? v.Text : st[2]) + '</textarea></label>' +
+          bausteine(PLATZHALTER[m.anlass] || []) +
           '<button class="knopf haupt breit" type="submit">Speichern</button><button class="dezent" type="button" data-act="vorlage-standard">Standardtext wiederherstellen</button></form>');
+      }
+      case 'vorlage-eigen': {
+        const v = m.id ? d.Vorlagen.find((x) => x.ID === m.id) : null;
+        const kat = m.kat || (v && v.Kategorie) || 'person';
+        const text = m.text !== undefined ? m.text : v ? String(v.Text) : '';
+        return fenster(v ? 'Eigene Vorlage' : 'Neue Vorlage', '<form data-form="vorlage-eigen" style="display:flex;flex-direction:column;gap:0.75rem">' +
+          '<label class="feld">Wofür ist die Vorlage?<select data-wahl="vorlage-kat" name="Kategorie">' + Object.keys(VORLAGEN_KAT).map((k) => '<option value="' + k + '"' + (k === kat ? ' selected' : '') + '>' + esc(VORLAGEN_KAT[k].name) + '</option>').join('') + '</select></label>' +
+          '<div class="klein">Wird angeboten ' + esc(VORLAGEN_KAT[kat].wo) + '.</div>' +
+          feld('Name der Vorlage', 'Anlass', m.anlass !== undefined ? m.anlass : v ? v.Anlass : '', 'text', 'required maxlength="40" placeholder="z. B. Glückwunsch zur Prüfung"') +
+          '<label class="feld">Text<textarea name="Text" id="vorlage-text" style="min-height:9rem" placeholder="Hallo {Vorname}, …">' + esc(text) + '</textarea></label>' + bausteine(VORLAGEN_KAT[kat].platz) +
+          '<button class="knopf haupt breit" type="submit">Speichern</button>' + (v ? '<button class="dezent loeschen-link" type="button" data-act="vorlage-loeschen" data-id="' + esc(v.ID) + '">Vorlage löschen</button>' : '') + '</form>');
       }
       case 'stunden-gemeinsam': {
         const wer = stundenPersonen(m.monat);
@@ -1897,13 +1975,13 @@
       ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
       ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
     statistik: [['Statistik', 'Wähle oben Jahr und Person. Die Kennzahlen zeigen Summe, Durchschnitt pro Monat, Anzahl Tätigkeiten und den Anteil gemeinsamer Tätigkeiten, dazu der Vergleich zum Vorjahr im gleichen Zeitraum.'], ['Diagramme', 'Balken und Linien antippen zeigt die genauen Werte. Gemeinsame Tätigkeiten zählen für jede beteiligte Person. Unter „Als Tabelle“ stehen alle Werte pro Monat.']],
-    vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.']],
+    vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.'], ['Eigene Vorlagen', '„+ Vorlage“: zuerst wählen, wofür sie ist (Erinnerung an eine Person oder Nachricht zur Übung). Dann werden die passenden Textbausteine angeboten. Eigene Vorlagen erscheinen beim Erinnern bzw. bei der Einladung in der Auswahl „Vorlage“.']],
     stunden: [['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
     aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Zahl am Symbol unten zeigt deine offenen Aufgaben. Die Zähler oben wechseln zwischen „für mich“, „vergeben“, „alle offen“ und „erledigt“.'], ['Neue Aufgaben', 'Hat dir seit dem letzten Öffnen jemand eine Aufgabe zugewiesen, zeigt die App beim Start kurz, was und von wem.'], ['Bearbeiten', 'Tippe auf den Text einer Aufgabe, um sie zu ändern oder neu zu verteilen. Das Kästchen links hakt sie ab.']],
     historie: [['Historie', 'Alle Abgeschlossenen und Ausgeschiedenen, nach Jahr gefiltert. Der Filter „mit Wiederholung“ zeigt, wer WH1 oder WH2 hatte.']],
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
-    nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.']],
+    nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.'], ['Löschen', '„Nutzer löschen“ entfernt das Konto ganz. Hat die Person schon Stunden oder Aufgaben, bleibt ihr Name in Nachweisen und Statistik erhalten; zur Auswahl steht sie nirgends mehr.']],
     dokumente: [['Dokumente', 'Hier liegen der Leitfaden und die Anleitungen für Volontäre. „Öffnen“ zeigt das PDF, „Senden“ gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin ersetzt die PDF in Google Drive im Ordner „Dokumente“ – die App zeigt dann automatisch den neuen Stand.']],
     mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
@@ -1974,7 +2052,7 @@
     D().Zusagen.forEach((z) => { if (z.Abend_ID === abendId && aktiv[z.Person_ID]) { if (z.Antwort === 'ja') ja++; else if (z.Antwort === 'nein') nein++; } });
     return { ja: ja, nein: nein, offen: Object.keys(aktiv).length - ja - nein };
   }
-  function zusageVon(abendId, pid) { return D().Zusagen.find((z) => z.Abend_ID === abendId && z.Person_ID === pid); }
+  function zusageVon(abendId, pid) { return D().Zusagen.find((z) => z.Abend_ID === abendId && z.Person_ID === pid && (z.Antwort === 'ja' || z.Antwort === 'nein')); }
   function zusageMarke(abendId, pid, w) {
     if (w) return '';
     const z = zusageVon(abendId, pid);
@@ -2010,22 +2088,25 @@
     const a = S.idx.abend[m.id];
     if (!a) return '';
     const zs = zusageZahlen(m.id);
-    const text = m.text !== undefined ? m.text : einladungsText(a, m.link);
+    const eigene = eigeneVorlagen('uebung');
+    const ev = m.vorlageId && eigene.find((v) => v.ID === m.vorlageId);
+    const text = m.text !== undefined ? m.text : ev ? fuellen(ev.Text, abendWerte(a, m.link)) : einladungsText(a, m.link);
     let h = '<div class="klein">' + esc(abendText(a) + (a.Thema ? ' · ' + a.Thema : '')) + (m.link ? ' · Antworten bis ' + zeitPlus(a.Von, 30) : '') + '</div>' +
       '<div class="zahlen"><div><b class="t-ok">' + zs.ja + '</b>kommen</div><div><b class="t-miss">' + zs.nein + '</b>abgesagt</div><div><b>' + zs.offen + '</b>offen</div></div>';
     h += '<div class="abschnitt">Nachricht an die Community</div>';
     if (m.fehler) h += '<div class="hinweis-box">' + esc(m.fehler) + '</div>';
     else if (!m.link) h += '<div class="klein">Link wird erstellt …</div>';
+    if (eigene.length) h += '<label class="feld">Vorlage<select data-wahl="einladung-vorlage"><option value="">' + (a.Datum === addTage(heute(), 1) ? 'Erinnerung Übung (Standard)' : 'Einladung Übung (Standard)') + '</option>' + eigene.map((v) => '<option value="' + esc(v.ID) + '"' + (v.ID === m.vorlageId ? ' selected' : '') + '>' + esc(v.Anlass) + '</option>').join('') + '</select></label>';
     h += '<textarea id="teilen-text" class="feld-text" style="min-height:9rem" aria-label="Nachricht">' + esc(text) + '</textarea>' +
       '<div class="knopfreihe"><button class="knopf haupt" data-act="teilen-wa" ' + (m.link ? '' : 'disabled') + '>In WhatsApp teilen</button><button class="knopf" data-act="teilen-system" ' + (m.link ? '' : 'disabled') + '>Teilen …</button></div>';
     const pers = aktivePersonen().map((p) => ({ p: p, z: zusageVon(m.id, p.ID) }));
     const rang = (x) => (x.z ? (x.z.Antwort === 'ja' ? 0 : 1) : 2);
     pers.sort((x, y) => rang(x) - rang(y) || name(x.p).localeCompare(name(y.p)));
     h += '<div class="abschnitt">Antworten</div><div class="karte" style="gap:0;padding:0.25rem 0.875rem">' + pers.map((x, i) =>
-      '<div class="zeile" style="padding:0.5rem 0;' + (i < pers.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '">' + (x.z ? (x.z.Antwort === 'ja' ? pill('ok', 'kommt') : pill('miss', 'abgesagt')) : pill('open', 'offen')) +
+      '<div class="zeile" style="padding:0.5rem 0;' + (i < pers.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><button class="pill-knopf pill ' + (x.z ? (x.z.Antwort === 'ja' ? 's-ok' : 's-miss') : 's-open') + '" data-act="zusage-setzen" data-abend="' + m.id + '" data-id="' + x.p.ID + '" aria-label="Antwort von ' + esc(x.p.Vorname) + ' ändern">' + (x.z ? (x.z.Antwort === 'ja' ? '✓ kommt' : '✕ abgesagt') : '– offen') + '</button>' +
       '<div class="wachsen"><div class="fett">' + esc(name(x.p)) + '</div>' + (x.z && x.z.Kommentar ? '<div class="klein">„' + esc(x.z.Kommentar) + '“</div>' : '') + '</div>' +
-      (!x.z && m.link && telefonWa(x.p.Telefon) ? '<a class="rund-icon" style="background:#E3F2E7" target="_blank" rel="noopener" aria-label="' + esc(x.p.Vorname) + ' erinnern" href="' + esc(waLink(x.p, fuellen(vorlage('Zusage nachfragen'), Object.assign(abendWerte(a, m.link), { Vorname: x.p.Vorname })))) + '">' + ICON.wa + '</a>' : '') + '</div>').join('') + '</div>';
-    if (zs.offen && m.link) h += '<div class="klein">Mit dem grünen Knopf erinnerst du Offene einzeln per WhatsApp.</div>';
+      (!x.z && m.link && telefonWa(x.p.Telefon) ? '<a class="rund-icon" style="background:#E3F2E7" target="_blank" rel="noopener" aria-label="' + esc(x.p.Vorname) + ' erinnern" href="' + esc(waLink(x.p, fuellen((eigeneVorlagen('uebung-person').find((v) => v.ID === m.einzelId) || {}).Text || vorlage('Zusage nachfragen'), Object.assign(abendWerte(a, m.link), { Vorname: x.p.Vorname })))) + '">' + ICON.wa + '</a>' : '') + '</div>').join('') + '</div>';
+    h += '<div class="klein">Antwort antippen, um sie selbst einzutragen (z. B. bei mündlicher Zusage).' + (zs.offen && m.link ? ' Mit dem grünen Knopf erinnerst du Offene einzeln per WhatsApp.' : '') + '</div>';
     return fenster('Einladung und Zusagen', h);
   }
   function fensterQr(m) {
@@ -2272,7 +2353,7 @@
     } else {
       h += '<div class="abschnitt">1. Wer bist du?</div>';
       if (x) h += '<div class="anw an"><span class="kreis an">✓</span><span class="wachsen fett">' + esc(x.label) + '</span><button class="knopf klein-k" data-act="pub-person-weg">ändern</button></div>' +
-        '<label class="feld">Zur Sicherheit: letzte 3 Ziffern deiner Handynummer<input id="pub-ziffern" inputmode="numeric" maxlength="3" autocomplete="off" value="' + esc(P.ziffern) + '" style="font-size:1.4rem;letter-spacing:.4em;max-width:8rem"></label>';
+        '<label class="feld">Zur Sicherheit: letzte 3 Ziffern deiner Handynummer<input id="pub-ziffern" inputmode="numeric" autocomplete="off" value="' + esc(P.ziffern) + '" style="font-size:1.4rem;letter-spacing:.4em;max-width:8rem"></label>';
       else h += '<div class="auswahl">' + d.personen.map((y) => '<button class="chip" data-act="pub-person" data-id="' + esc(y.id) + '">' + esc(y.label) + '</button>').join('') + '</div><div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
       h += '<div class="abschnitt">2. Kommst du?</div>';
     }
@@ -2340,24 +2421,40 @@
     'senden-sms': (el) => { const p = person(el.dataset.id); const t = document.getElementById('erinnern-text').value; const l = smsLink(p, t); if (l) location.href = l; else toast('Keine Telefonnummer hinterlegt.'); },
     'abend-neu': () => { S.modal = { typ: 'abend' }; render(); },
     'abend-bearbeiten': (el) => { S.modal = { typ: 'abend', id: el.dataset.id }; render(); },
-    'abend-loeschen': (el) => {
+    'auswahl-start': () => { S.abendAuswahl = new Set(); render(); },
+    'auswahl-ende': () => { S.abendAuswahl = null; render(); },
+    'abend-waehlen': (el) => { const id = el.dataset.id; if (S.abendAuswahl.has(id)) S.abendAuswahl.delete(id); else S.abendAuswahl.add(id); render(); },
+    'abend-alle-vergangen': () => { D().Uebungsabende.filter((a) => a.Datum < heute()).forEach((a) => S.abendAuswahl.add(a.ID)); render(); },
+    'abende-loeschen': async () => {
+      const ids = Array.from(S.abendAuswahl);
+      if (!ids.length) return;
+      const ws = D().Anwesenheiten.filter((w) => ids.indexOf(w.Abend_ID) >= 0);
+      const vers = ids.filter((id) => S.idx.abend[id] && S.idx.abend[id].Exportiert_am).length;
+      if (!(await frage(ids.length + (ids.length === 1 ? ' Übung' : ' Übungen') + ' löschen?' + (ws.length ? '\n\nDabei werden auch ' + ws.length + ' Anwesenheit(en) samt Unterschrift entfernt.' : '') + (vers ? '\n\nAchtung: Bei ' + vers + ' davon wurde die Anwesenheitsliste bereits versendet.' : '')))) return;
+      const kopie = zeilenKopie('Uebungsabende', ids.map((id) => S.idx.abend[id]).filter(Boolean)).concat(zeilenKopie('Anwesenheiten', ws));
+      ws.forEach((w) => aendern('Anwesenheiten', { ID: w.ID }, 'delete'));
+      ids.forEach((id) => aendern('Uebungsabende', { ID: id }, 'delete'));
+      S.abendAuswahl = null; toast(ids.length + (ids.length === 1 ? ' Übung gelöscht.' : ' Übungen gelöscht.'), 'Rückgängig', () => wiederherstellen(kopie)); render();
+    },
+    'abend-loeschen': async (el) => {
       const a = S.idx.abend[el.dataset.id]; if (!a) return;
       const ws = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID);
-      const frage = 'Übung vom ' + lang(a.Datum) + (a.Thema ? ' (' + a.Thema + ')' : '') + ' löschen?' +
+      const fr = 'Übung vom ' + lang(a.Datum) + (a.Thema ? ' (' + a.Thema + ')' : '') + ' löschen?' +
         (ws.length ? '\n\nDabei werden auch ' + ws.length + ' Anwesenheit(en) samt Unterschrift entfernt.' : '') + (a.Exportiert_am ? '\n\nAchtung: Die Anwesenheitsliste wurde bereits versendet.' : '');
-      if (!confirm(frage)) return;
+      if (!(await frage(fr))) return;
+      const kopie = zeilenKopie('Uebungsabende', [a]).concat(zeilenKopie('Anwesenheiten', ws));
       ws.forEach((w) => aendern('Anwesenheiten', { ID: w.ID }, 'delete'));
       aendern('Uebungsabende', { ID: a.ID }, 'delete');
-      S.modal = null; toast('Übung gelöscht.');
+      S.modal = null; toast('Übung gelöscht.', 'Rückgängig', () => wiederherstellen(kopie));
       if (route()[0] === 'abend' && route()[1]) location.hash = '#/abend'; else render();
     },
-    anwesend: (el, e) => {
+    anwesend: async (el, e) => {
       const innen = e.target.closest('button');
       if (innen && innen !== el) return;
       const abend = el.dataset.abend, pid = el.dataset.id;
       const w = anwesenheitVon(abend, pid);
       if (w) {
-        if (w.Unterschrift_Datei && !confirm(name(person(pid)) + ' hat schon unterschrieben. Trotzdem als nicht anwesend markieren?')) return;
+        if (w.Unterschrift_Datei && !(await frage(name(person(pid)) + ' hat schon unterschrieben. Trotzdem als nicht anwesend markieren?'))) return;
         aendern('Anwesenheiten', { ID: w.ID }, 'delete');
       } else {
         const wid = 'W-' + abend + '-' + pid;
@@ -2377,9 +2474,9 @@
     'abend-oeffnen': (el) => { aendern('Uebungsabende', { ID: el.dataset.id, Abgeschlossen_am: '' }); render(); },
     monat: (el) => { const [j, m] = S.monat.split('-').map(Number); const d = new Date(j, m - 1 + Number(el.dataset.d), 1); S.monat = d.getFullYear() + '-' + pad(d.getMonth() + 1); render(); },
     'std-person': (el) => { S.stdPerson = el.dataset.id; render(); },
-    uebermittelt: (el) => {
+    uebermittelt: async (el) => {
       const nid = el.dataset.id, n = S.idx.nutzer[nid];
-      if (!confirm('Stunden von ' + (n ? n.Name : '') + ' für ' + MONATE[+S.monat.slice(5) - 1] + ' als übermittelt markieren?')) return;
+      if (!(await frage('Stunden von ' + (n ? n.Name : '') + ' für ' + MONATE[+S.monat.slice(5) - 1] + ' als übermittelt markieren?'))) return;
       uebermitteln(nid, S.monat);
       render();
     },
@@ -2399,8 +2496,8 @@
     'aufg-tab': (el) => { S.aufgabenTab = el.dataset.t; render(); },
     'hist-jahr': (el) => { S.histJahr = el.dataset.j; render(); },
     'hist-wh': () => { S.histWh = !S.histWh; render(); },
-    zuruecksetzen: (el) => {
-      if (!confirm('Feld „' + el.dataset.feld + '“ auf „' + (el.dataset.alt || 'leer') + '“ zurücksetzen?')) return;
+    zuruecksetzen: async (el) => {
+      if (!(await frage('Feld „' + el.dataset.feld + '“ auf „' + (el.dataset.alt || 'leer') + '“ zurücksetzen?'))) return;
       const row = { ID: el.dataset.id }; row[el.dataset.feld] = el.dataset.alt;
       aendern(el.dataset.blatt, row); toast('Zurückgesetzt.'); render();
     },
@@ -2444,23 +2541,85 @@
       } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
     },
     'anl-sprung': (el, e) => { e.preventDefault(); const d = document.getElementById('anl-' + el.dataset.i); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+    'taet-loeschen': async (el) => {
+      const t = S.idx.taet[el.dataset.id]; if (!t) return;
+      const tp = D().Taetigkeit_Personen.filter((x) => x.Taetigkeit_ID === t.ID);
+      if (!(await frage('Tätigkeit „' + (t.Bemerkung || '') + '“ vom ' + lang(t.Datum) + ' löschen?' + (tp.some((x) => x.Uebermittelt_am) ? '\n\nAchtung: Sie wurde bereits als übermittelt vermerkt.' : '')))) return;
+      const kopie = zeilenKopie('Taetigkeiten', [t]).concat(zeilenKopie('Taetigkeit_Personen', tp));
+      tp.forEach((x) => aendern('Taetigkeit_Personen', { Taetigkeit_ID: x.Taetigkeit_ID, Nutzer_ID: x.Nutzer_ID }, 'delete'));
+      aendern('Taetigkeiten', { ID: t.ID }, 'delete');
+      S.modal = null; toast('Tätigkeit gelöscht.', 'Rückgängig', () => wiederherstellen(kopie)); render();
+    },
+    'aufgabe-loeschen': async (el) => {
+      const a = D().Aufgaben.find((x) => x.ID === el.dataset.id); if (!a) return;
+      if (!(await frage('Aufgabe „' + a.Titel + '“ löschen?'))) return;
+      const kopie = zeilenKopie('Aufgaben', [a]); aendern('Aufgaben', { ID: a.ID }, 'delete'); S.modal = null; toast('Aufgabe gelöscht.', 'Rückgängig', () => wiederherstellen(kopie)); render();
+    },
+    'zut-entfernen': async (el) => {
+      const z = D().Zuteilungen.find((x) => x.ID === el.dataset.zid); if (!z) return;
+      const t = termin(z.Termin_ID);
+      if (!(await frage('Zuteilung „' + (t ? terminName(t) + ' ' + lang(t.Beginn) : '') + '“ bei ' + name(person(z.Person_ID)) + ' entfernen?\n\nNur wenn sie falsch eingetragen wurde. Für verschobene oder verpasste Termine besser „Anderer Termin“ verwenden, dann bleibt die Geschichte erhalten.'))) return;
+      const kopie = zeilenKopie('Zuteilungen', [z]); aendern('Zuteilungen', { ID: z.ID }, 'delete'); S.modal = null; toast('Zuteilung entfernt.', 'Rückgängig', () => wiederherstellen(kopie)); render();
+    },
+    'wieder-aufnehmen': async (el) => {
+      const p = person(el.dataset.id); if (!p) return;
+      if (!(await frage(name(p) + ' wieder in die Ausbildung aufnehmen?' + (p.Telefon ? '' : '\n\nDie Telefonnummer wurde beim Abschließen/Ausscheiden gelöscht – bitte danach unter „Bearbeiten“ neu eintragen.')))) return;
+      aendern('Personen', { ID: p.ID, Status: p.Community_Eintritt ? 'In Ausbildung' : 'Interessent', Ende_am: '', Ende_Grund: '', Ende_Kommentar: '' });
+      toast('Wieder aufgenommen.'); location.hash = '#/person/' + p.ID; render();
+    },
+    'erl-datum': (el) => { S.modal = { typ: 'erl-datum', eid: el.dataset.eid }; render(); },
+    'uebermittelt-zurueck': async (el) => {
+      const nid = el.dataset.id, n = S.idx.nutzer[nid];
+      if (!(await frage('„Übermittelt“ für ' + (n ? n.Name : '') + ' im ' + MONATE[+S.monat.slice(5) - 1] + ' zurücknehmen?'))) return;
+      D().Taetigkeit_Personen.filter((x) => x.Nutzer_ID === nid && x.Uebermittelt_am && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === S.monat)
+        .forEach((x) => aendern('Taetigkeit_Personen', { Taetigkeit_ID: x.Taetigkeit_ID, Nutzer_ID: nid, Uebermittelt_am: '', Uebermittelt_von: '' }));
+      toast('Zurückgenommen.'); render();
+    },
+    'zusage-setzen': (el) => {
+      const ab = el.dataset.abend, pid = el.dataset.id;
+      const alt = D().Zusagen.find((z) => z.Abend_ID === ab && z.Person_ID === pid);
+      const jetzt2 = alt && (alt.Antwort === 'ja' || alt.Antwort === 'nein') ? alt.Antwort : '';
+      const neu = jetzt2 === '' ? 'ja' : jetzt2 === 'ja' ? 'nein' : '';
+      aendern('Zusagen', { ID: alt ? alt.ID : 'ZU-' + ab + '-' + pid, Abend_ID: ab, Person_ID: pid, Antwort: neu, Kommentar: neu ? 'eingetragen von ' + S.auth.ich.Name : '', Zeitpunkt: jetztIso() });
+      render();
+    },
     'termine-alle': () => { S.termineAlle = !S.termineAlle; render(); },
     'vorlage-bearbeiten': (el) => { S.modal = { typ: 'vorlage', anlass: el.dataset.anlass }; render(); },
+    'vorlage-neu': () => { S.modal = { typ: 'vorlage-eigen' }; render(); },
+    'vorlage-eigen': (el) => { S.modal = { typ: 'vorlage-eigen', id: el.dataset.id }; render(); },
+    'vorlage-loeschen': async (el) => {
+      const v = D().Vorlagen.find((x) => x.ID === el.dataset.id); if (!v || !(await frage('Vorlage „' + v.Anlass + '“ löschen?'))) return;
+      aendern('Vorlagen', { ID: v.ID, Aktiv: 'nein' }); S.modal = null; toast('Vorlage gelöscht.', 'Rückgängig', () => { aendern('Vorlagen', { ID: v.ID, Aktiv: 'ja' }); render(); }); render();
+    },
+    baustein: (el) => {
+      const ta = document.getElementById('vorlage-text') || document.getElementById('erinnern-text') || document.getElementById('teilen-text');
+      if (!ta) return;
+      const ein = '{' + el.dataset.k + '}';
+      const a = ta.selectionStart != null ? ta.selectionStart : ta.value.length, b = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+      ta.value = ta.value.slice(0, a) + ein + ta.value.slice(b);
+      ta.focus(); ta.setSelectionRange(a + ein.length, a + ein.length);
+      if (S.modal && S.modal.typ === 'vorlage-eigen') S.modal.text = ta.value;
+    },
     'vorlage-standard': () => { const st = VORLAGEN_STANDARD.find((x) => x[1] === S.modal.anlass); const ta = document.querySelector('form[data-form="vorlage"] textarea'); if (ta && st) ta.value = st[2]; },
     'stunden-gemeinsam': (el) => { S.modal = { typ: 'stunden-gemeinsam', monat: el.dataset.monat || S.monat }; render(); },
     'termin-bearbeiten': (el) => { S.modal = { typ: 'termin', id: el.dataset.id }; render(); },
-    'termin-entfernen': (el) => {
+    'termin-entfernen': async (el) => {
       const t = termin(el.dataset.id);
       const n = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
-      if (!confirm('Termin ' + t.Art + ' ' + lang(t.Beginn) + ' aus dem Katalog entfernen?' + (n ? ' ' + n + ' Zuteilung(en) bleiben bei den Personen erhalten.' : ''))) return;
+      if (!(await frage('Termin ' + t.Art + ' ' + lang(t.Beginn) + ' aus dem Katalog entfernen?' + (n ? ' ' + n + ' Zuteilung(en) bleiben bei den Personen erhalten.' : '')))) return;
       aendern('Termine', { ID: t.ID, Aktiv: 'nein' }); S.modal = null; toast('Entfernt.', 'Rückgängig', () => { aendern('Termine', { ID: t.ID, Aktiv: 'ja' }); render(); }); render();
     },
     'nutzer-neu': () => { S.modal = { typ: 'nutzer-neu' }; render(); },
     einladen: async (el) => { await einladungHolen({ nutzerId: el.dataset.id }); },
     sperren: async (el) => {
       const n = S.idx.nutzer[el.dataset.id];
-      if (!confirm(n.Name + ' sperren? Alle Geräte dieser Person verlieren sofort den Zugang.')) return;
+      if (!(await frage(n.Name + ' sperren? Alle Geräte dieser Person verlieren sofort den Zugang.'))) return;
       try { const r = await api({ action: 'nutzer_sperren', key: S.auth.key, nutzerId: n.ID }); if (!r.ok) throw new Error(r.fehler); toast(n.Name + ' gesperrt.'); abgleich(); } catch (e) { toast('Nicht möglich: ' + e.message); }
+    },
+    'nutzer-loeschen': async (el) => {
+      const n = S.idx.nutzer[el.dataset.id];
+      if (!(await frage(n.Name + ' endgültig löschen? Der Zugang endet sofort. Bereits eingetragene Stunden bleiben in Nachweisen erhalten.'))) return;
+      try { const r = await api({ action: 'nutzer_loeschen', key: S.auth.key, nutzerId: n.ID }); if (!r.ok) throw new Error(r.fehler); S.einladungLink = null; toast(n.Name + ' gelöscht.'); abgleich(); } catch (e) { toast('Nicht möglich: ' + e.message); }
     },
     kopieren: (el) => { try { navigator.clipboard.writeText(el.dataset.text); toast('Link kopiert.'); } catch (e) { toast('Kopieren nicht möglich.'); } },
     'fehler-leeren': () => { S.fehlerOps = []; speichere(LS.fehler, []); render(); },
@@ -2537,7 +2696,9 @@
     person: (f) => {
       const m = S.modal;
       const row = { ID: m.id || uid('P') };
-      ['Vorname', 'Nachname', 'Telefon', 'Bemerkung_kurz', 'Bemerkung', 'Dienstnummer', 'Community_Eintritt', 'Daten_weitergeleitet', 'Abwesend_von', 'Abwesend_bis', 'Abwesend_Grund', 'Status'].forEach((k) => { if (f.has(k)) row[k] = String(f.get(k)).trim(); });
+      ['Vorname', 'Nachname', 'Telefon', 'Bemerkung_kurz', 'Bemerkung', 'Dienstnummer', 'Community_Eintritt', 'Daten_weitergeleitet', 'Abwesend_von', 'Abwesend_bis', 'Abwesend_Grund', 'Status', 'Ende_am', 'Ende_Grund', 'Ende_Kommentar'].forEach((k) => { if (f.has(k)) row[k] = String(f.get(k)).trim(); });
+      if (!row.Vorname || !row.Nachname) { toast('Bitte Vor- und Nachname angeben.'); return false; }
+      if (m.id && row.Status === 'In Ausbildung' && person(m.id).Status === 'Interessent' && !row.Community_Eintritt) row.Community_Eintritt = heute();
       if (row.Abwesend_von && row.Abwesend_bis && row.Abwesend_bis < row.Abwesend_von) { toast('„bis“ liegt vor „von“.'); return false; }
       if (!m.id && row.Status === 'In Ausbildung') row.Community_Eintritt = heute();
       if (m.id) { const alt = person(m.id); Object.keys(row).forEach((k) => { if (k !== 'ID' && String(alt[k] || '') === row[k]) delete row[k]; }); }
@@ -2580,6 +2741,9 @@
     taet: (f) => {
       const wer = f.getAll('wer');
       if (!wer.length) { toast('Bitte mindestens eine Person wählen.'); return false; }
+      const std = zahl(f.get('Stunden'));
+      if (!(std > 0) || std > 24) { toast('Die Stunden müssen zwischen 0 und 24 liegen.'); return false; }
+      if (!String(f.get('Bemerkung') || '').trim()) { toast('Bitte angeben, was gemacht wurde.'); return false; }
       const id = S.modal.id || uid('TA');
       aendern('Taetigkeiten', { ID: id, Datum: f.get('Datum'), Von: f.get('Von'), Bis: f.get('Bis'), Stunden: zahl(f.get('Stunden')), Bemerkung: String(f.get('Bemerkung')).trim() });
       const bisher = D().Taetigkeit_Personen.filter((x) => x.Taetigkeit_ID === id).map((x) => x.Nutzer_ID);
@@ -2612,6 +2776,19 @@
       aendern('Termine', row); toast(id ? 'Termin geändert.' : 'Termin angelegt.');
     },
     'nutzer-neu': (f) => { einladungHolen({ name: String(f.get('name')).trim(), rolle: f.get('rolle') }); return false; },
+    'vorlage-eigen': (f) => {
+      const anlass = String(f.get('Anlass') || '').trim(), text = String(f.get('Text') || '').trim(), kat = String(f.get('Kategorie') || 'person');
+      if (!anlass) { toast('Bitte einen Namen für die Vorlage angeben.'); return false; }
+      if (!text) { toast('Der Text darf nicht leer sein.'); return false; }
+      if (VORLAGEN_STANDARD.some((x) => x[1] === anlass) || D().Vorlagen.some((x) => x.Anlass === anlass && x.ID !== S.modal.id && x.Aktiv !== 'nein')) { toast('Diesen Namen gibt es schon. Bitte einen anderen wählen.'); return false; }
+      aendern('Vorlagen', { ID: S.modal.id || uid('VO'), Anlass: anlass, Text: text, Kategorie: kat, Aktiv: 'ja' });
+      toast('Vorlage gespeichert.');
+    },
+    'erl-datum': (f) => {
+      const dt = String(f.get('datum') || '');
+      if (!dt || dt > heute()) { toast('Bitte ein Datum bis heute wählen.'); return false; }
+      aendern('Erledigungen', { ID: S.modal.eid, Erledigt_am: dt }); toast('Datum geändert.');
+    },
     vorlage: (f) => {
       const anlass = S.modal.anlass, text = String(f.get('Text') || '').trim();
       if (!text) { toast('Der Text darf nicht leer sein.'); return false; }
@@ -2643,13 +2820,17 @@
   $app.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
   });
-  $app.addEventListener('submit', (e) => {
+  // Doppeltipp auf „Speichern“: der zweite Tipp darf nicht auf dem Element darunter landen
+document.addEventListener('click', (e) => { if (S.klickSperre && Date.now() < S.klickSperre) { e.preventDefault(); e.stopPropagation(); } }, true);
+$app.addEventListener('submit', (e) => {
     const form = e.target.closest('[data-form]');
     if (!form) return;
     e.preventDefault();
     const fn = FORMULAR[form.dataset.form];
     const ergebnis = fn ? fn(new FormData(form)) : false;
-    if (ergebnis !== false) { S.modal = null; }
+    // Bei einem Hinweis (Rückgabe false) bleibt das Formular mit allen Eingaben stehen
+    if (ergebnis === false) return;
+    S.modal = null; S.klickSperre = Date.now() + 300;
     render();
   });
   $app.addEventListener('input', (e) => {
@@ -2661,7 +2842,8 @@
       const l = document.getElementById('verlauf-liste');
       if (l) { const q = S.verlaufFilter.toLowerCase(); let liste = S.queue.map(opAlsProtokoll).concat(D().Protokoll); if (q) liste = liste.filter((x) => (datensatzName(x) + ' ' + x.Nutzer + ' ' + x.Feld + ' ' + x.Neu + ' ' + x.Alt).toLowerCase().indexOf(q) >= 0); l.innerHTML = verlaufListe(liste, 150); }
     } else if (e.target.id === 'pub-ziffern') {
-      e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 3); S.pub.ziffern = e.target.value;
+      // Wer die ganze Nummer eintippt oder einfügt, bekommt automatisch die letzten 3 Ziffern
+      e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(-3); S.pub.ziffern = e.target.value;
     } else if (e.target.id === 'pub-kommentar') {
       S.pub.kommentar = e.target.value;
     } else if (e.target.id === 'anl-suche') {
@@ -2684,8 +2866,14 @@
   window.addEventListener('scroll', () => { if (!S.modal && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, { passive: true });
   document.addEventListener('click', (e) => { const l = e.target.closest && e.target.closest('a[href^="#/"]'); if (l && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, true);
   window.addEventListener('hashchange', () => {
+    if (S.abendAuswahl && !/^#\/abend\/?$/.test(location.hash)) S.abendAuswahl = null;
     const pb = pubAus(location.hash);
     if (pb) { S.pub = pb; S.modal = null; pubLaden(); return; }
+    const ein = location.hash.match(/einladung=([a-z0-9]+)/i);
+    if (ein) {
+      if (!S.auth) { S.einladung = ein[1]; S.pinErst = ''; S.pinEingabe = ''; render(); return; }
+      toast('Dieses Handy ist schon angemeldet.'); history.replaceState(null, '', location.pathname + '#/aktuell');
+    }
     if (S.pub) { S.pub = null; }
     aktHash = location.hash;
     if (navStapel.length > 1 && navStapel[navStapel.length - 2] === location.hash) navStapel.pop();
@@ -2695,6 +2883,26 @@
     const detail = /^#\/(person|abend)\/./.test(location.hash);
     window.scrollTo(0, detail ? 0 : (scrollStand[location.hash] || 0));
   });
+  // Langes Drücken auf eine Übung startet die Mehrfachauswahl
+  let lpTimer = null, lpStart = null, lpGefeuert = false;
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest && e.target.closest('[data-lang]');
+    if (!el || !kannSchreiben()) return;
+    lpStart = { x: e.clientX, y: e.clientY };
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpGefeuert = true;
+      if (navigator.vibrate) navigator.vibrate(30);
+      S.abendAuswahl = new Set([el.dataset.lang]); render();
+    }, 550);
+  }, { passive: true });
+  const lpAbbruch = () => clearTimeout(lpTimer);
+  document.addEventListener('pointerup', lpAbbruch, { passive: true });
+  document.addEventListener('pointercancel', lpAbbruch, { passive: true });
+  document.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) clearTimeout(lpTimer); }, { passive: true });
+  document.addEventListener('click', (e) => { if (lpGefeuert) { lpGefeuert = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-lang]')) e.preventDefault(); });
+
   // Sichtbares Antippen: Element wird kurz dunkler
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest && e.target.closest('button, a, .anw, label.chip, [data-act]');
@@ -2710,6 +2918,17 @@
     'akt-bereich': (v) => { const E = aktEinstellung(); E.bereich = v; speichere('volo.akt', E); S.aktAlle = false; },
     'akt-sort': (v) => { const E = aktEinstellung(); E.sort = v; speichere('volo.akt', E); },
     'v-sort': (v) => { S.vSort = v; speichere('volo.vsort', v); },
+    'v-status': (v) => { S.filter.ausb = v === 'ausb'; S.filter.int = v === 'int'; },
+    'v-offen': (v) => { S.filter.offen = v === 'offen'; },
+    'hist-jahr': (v) => { S.histJahr = v; },
+    'hist-wh': (v) => { S.histWh = v === 'ja'; },
+    'std-person': (v) => { S.stdPerson = v; },
+    'vorlage-kat': (v) => {
+      const ta = document.getElementById('vorlage-text'); const an = document.querySelector('form[data-form="vorlage-eigen"] input[name="Anlass"]');
+      S.modal.kat = v; if (ta) S.modal.text = ta.value; if (an) S.modal.anlass = an.value;
+    },
+    'erinnern-vorlage': (v) => { S.modal.vorlageId = v; S.modal.text = undefined; },
+    'einladung-vorlage': (v) => { S.modal.vorlageId = v; S.modal.text = undefined; },
     'stat-jahr': (v) => { S.statJahr = v; },
     'stat-person': (v) => { S.statPerson = v; },
   };
