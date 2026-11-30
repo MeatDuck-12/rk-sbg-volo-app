@@ -204,3 +204,30 @@ button, a, .anw, label.chip, .liste-eintrag { transition: transform 0.12s ease, 
 .segment button.an.s-nicht-bestanden, .segment button.an.s-verpasst { background: var(--rot-hell); color: var(--rot-text); box-shadow: inset 0 0 0 1.5px var(--rot-text); }
 label.chip { display: inline-flex; align-items: center; gap: 0.45rem; }
 .feld label.chip input[type="checkbox"], .feld label.chip input[type="radio"], label.chip input[type="checkbox"], label.chip input[type="radio"] { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; padding: 0; flex: none; border: 0; }
+
+/* 0.4.0 Aktuell */
+.kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.kachel { background: var(--weiss); border: 2px solid transparent; border-radius: 0.9rem; padding: 0.55rem 0.4rem; text-align: center; font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--grau); cursor: pointer; }
+.kachel b { display: block; font-size: 1.6rem; line-height: 1.15; }
+.kachel.k-miss b { color: var(--rot-text); } .kachel.k-due b { color: var(--gelb); } .kachel.k-open b { color: var(--grau); }
+.kachel.an.k-miss { border-color: var(--rot-text); background: var(--rot-hell); }
+.kachel.an.k-due { border-color: var(--gelb); background: var(--gelb-hell); }
+.kachel.an.k-open { border-color: var(--grau); background: var(--grau-hell); }
+.sortierung { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+.sortierung button { border: 0; background: transparent; font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--grau); padding: 0.4rem 0.6rem; border-radius: 0.6rem; min-height: 2.25rem; cursor: pointer; }
+.sortierung button.an { background: var(--tinte); color: var(--weiss); }
+.akt-karte { padding: 0.65rem 0.75rem; gap: 0.5rem; }
+.akt-karte .pill { min-width: 3.3rem; }
+.akt-karte .knopf.klein-k { min-height: 2.5rem; font-size: 0.88rem; }
+.gruppe { margin-top: 0.4rem; font-weight: 700; font-size: 0.95rem; }
+.gruppe a { color: var(--tinte); text-decoration: none; }
+.kompakt-hinweis { flex-direction: row; align-items: center; gap: 0.6rem; text-decoration: none; color: inherit; padding: 0.6rem 0.75rem; }
+.kompakt-hinweis .pfeil, .menue .pfeil { color: #999; font-size: 1.3rem; }
+details.aufklapp > summary { list-style: none; cursor: pointer; }
+details.aufklapp > summary::-webkit-details-marker { display: none; }
+details.aufklapp > summary::after { content: '▾'; margin-left: auto; font-size: 1rem; }
+details.aufklapp:not([open]) > summary::after { content: '▸'; }
+.text-knopf { border: 0; background: transparent; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.leiste { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-left: 0.1rem; padding-right: 0.1rem; }
+.leiste a { font-size: 0.66rem; letter-spacing: -0.02em; }
+.leiste a .sym { width: 2.8rem; }

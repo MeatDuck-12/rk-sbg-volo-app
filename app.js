@@ -4,16 +4,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.3.2';
+  const APP_VERSION = '0.4.0';
   const NEU_IN_VERSION = [
-    'Kurse und Prüfung: Status direkt umschalten (Offen · Angemeldet · Teilgenommen bzw. Bestanden), jederzeit änderbar, mit „Rückgängig“.',
-    'Übungsabend: Einladung mit Zu-/Absage-Link, Erinnerung am Vortag und QR-Code zum Selbst-Einchecken mit Unterschrift.',
-    'PDF der Anwesenheitsliste und der Stunden, direkt an Outlook teilen und als versendet vermerken.',
-    '„Plan schicken“ auf der Personenkarte, Themenplan teilen und Anwesenheitsverlauf.',
-    'Antippen ist jetzt sichtbar: Knöpfe und PIN-Tasten werden kurz dunkler.',
-    'Termine im Katalog lassen sich antippen und nachträglich bearbeiten.',
-    'Nachrichtenvorlagen unter Einstellungen ansehen und anpassen. Neue Vorlagen für Dokumente, Schnupperdienste, Kurstermine und Übungsabende.',
-    'Stunden mehrerer Personen gemeinsam als ein PDF versenden.',
+    '„Aktuell“ aufgeräumt: oben die Anzahl Überfällig · Diese Woche · Später (antippen filtert), darunter Filter nach Bereich und Sortierung nach Dringlichkeit, Datum oder Person.',
+    'Aufgaben haben einen eigenen Bereich in der unteren Leiste und lassen sich nachträglich bearbeiten.',
+    'Erinnern: Mehrere Punkte auf einmal auswählen, daraus wird eine gemeinsame Nachricht. Darunter steht, welche Vorlage verwendet wird.',
+    '„Abend“ heißt jetzt „Übung“, weil nicht immer abends geübt wird.',
+    '„Zurück“ führt immer dorthin, wo du vorher warst.',
+    'Termine aus der alten Tabelle lassen sich mit „Termin korrigieren“ einfach ersetzen, ohne dass „verpasst“ vermerkt wird.',
+    '„Angemeldet“ ist durchgehend blau, wie bei der Prüfung.',
   ];
   const LS_PUB = 'volo.pub.ich';
   const LS = { server: 'volo.server', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
@@ -31,7 +30,7 @@
   const S = {
     server: null, daten: null, idx: null, queue: [], fehlerOps: [], auth: null, online: navigator.onLine,
     syncing: false, letzterSync: null, syncFehler: '', entsperrt: false, modal: null, toastText: '',
-    filter: { ausb: false, int: false, offen: false, suche: '' }, monat: '', stdPerson: '', aufgabenTab: 'meine',
+    filter: { ausb: false, int: false, offen: false, suche: '' }, akt: null, aktAlle: false, monat: '', stdPerson: '', aufgabenTab: 'meine',
     histJahr: '', histWh: false, verlaufFilter: '', pinEingabe: '', pinErst: '', pinFehler: 0, einladung: '', pub: null,
   };
   const STATUS_TEXT = { offen: 'Offen', angemeldet: 'Angemeldet', teilgenommen: 'Teilgenommen', bestanden: 'Bestanden', 'nicht bestanden': 'Nicht bestanden', verpasst: 'Verpasst', verschoben: 'Verschoben' };
@@ -104,6 +103,7 @@
     leute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2 .3 3.5 1.9 4 4.5"/></svg>',
     kalender: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>',
     uhr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    haken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
     zahnrad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     menue: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
     zurueck: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -342,19 +342,27 @@
     ['V03', 'Prüfung', 'Hallo {Vorname}, der Anmeldeschluss für deine Prüfung ({Antritt}) am {Beginn} ist am {Anmeldeschluss}. Bitte melde dich an.'],
     ['V04', 'Uniform', 'Hallo {Vorname}, hast du deine Uniform schon bestellt?'],
     ['V05', 'Schnupperdienste', 'Hallo {Vorname}, hast du deine Schnupperdienste schon gemacht? Gib uns kurz Bescheid, dann tragen wir es ein.'],
-    ['V06', 'Dokumente', 'Hallo {Vorname}, für deinen Start fehlt uns noch: {Punkt}. Bitte bring es zum nächsten Übungsabend mit oder schick es uns.'],
+    ['V06', 'Dokumente', 'Hallo {Vorname}, für deinen Start fehlt uns noch: {Punkt}. Bitte bring es zur nächsten Übung mit oder schick es uns.'],
     ['V07', 'Kurstermin wählen', 'Hallo {Vorname}, als Nächstes steht {Termin} an. Diese Termine sind möglich:\n{Termine}\nWelcher passt dir?'],
     ['V08', 'Kurs Rückmeldung', 'Hallo {Vorname}, wie ist {Termin} am {Beginn} gelaufen? Gib uns kurz Bescheid.'],
-    ['V09', 'Einladung Übungsabend', 'Hallo zusammen! Nächster Übungsabend:\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nBitte kurz zu- oder absagen:\n{Link}'],
-    ['V10', 'Erinnerung Übungsabend', 'Erinnerung: Morgen ist Übungsabend!\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nWer noch nicht geantwortet hat, bitte kurz zu- oder absagen:\n{Link}'],
-    ['V11', 'Zusage nachfragen', 'Hallo {Vorname}, kommst du zum Übungsabend am {Datum} ({Zeit} Uhr)? Bitte kurz zu- oder absagen: {Link}'],
+    ['V09', 'Einladung Übung', 'Hallo zusammen! Nächste Übung:\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nBitte kurz zu- oder absagen:\n{Link}'],
+    ['V10', 'Erinnerung Übung', 'Erinnerung: Morgen ist Übung!\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nWer noch nicht geantwortet hat, bitte kurz zu- oder absagen:\n{Link}'],
+    ['V11', 'Zusage nachfragen', 'Hallo {Vorname}, kommst du zur Übung am {Datum} ({Zeit} Uhr)? Bitte kurz zu- oder absagen: {Link}'],
+    ['V13', 'Sammel-Erinnerung', 'Hallo {Vorname}, kurz ein paar offene Punkte:\n\n{Punkte}\n\nGib uns kurz Bescheid, wenn etwas erledigt ist. Danke!'],
     ['V12', 'Ausbildungsplan', 'Hallo {Vorname}, hier dein Ausbildungsplan:\n\n{Plan}\n\nBei Fragen melde dich gerne!'],
   ];
   const PLATZHALTER = {
     'DSGVO/KI-Schulung': ['Vorname'], Kursanmeldung: ['Vorname', 'Termin', 'Beginn', 'Anmeldeschluss'], 'Prüfung': ['Vorname', 'Antritt', 'Beginn', 'Anmeldeschluss'],
     Uniform: ['Vorname'], Schnupperdienste: ['Vorname'], Dokumente: ['Vorname', 'Punkt'], 'Kurstermin wählen': ['Vorname', 'Termin', 'Termine'],
-    'Kurs Rückmeldung': ['Vorname', 'Termin', 'Beginn'], 'Einladung Übungsabend': ['Datum', 'Zeit', 'Thema', 'Kursleiter', 'Link'],
-    'Erinnerung Übungsabend': ['Datum', 'Zeit', 'Thema', 'Kursleiter', 'Link'], 'Zusage nachfragen': ['Vorname', 'Datum', 'Zeit', 'Thema', 'Link'], Ausbildungsplan: ['Vorname', 'Plan'],
+    'Kurs Rückmeldung': ['Vorname', 'Termin', 'Beginn'], 'Einladung Übung': ['Datum', 'Zeit', 'Thema', 'Kursleiter', 'Link'],
+    'Erinnerung Übung': ['Datum', 'Zeit', 'Thema', 'Kursleiter', 'Link'], 'Zusage nachfragen': ['Vorname', 'Datum', 'Zeit', 'Thema', 'Link'], Ausbildungsplan: ['Vorname', 'Plan'], 'Sammel-Erinnerung': ['Vorname', 'Punkte'],
+  };
+  // Frühere Standardtexte: Wurden sie nie angepasst, zieht die App sie auf den neuen Stand nach.
+  const VORLAGEN_ALT = {
+    V06: { text: 'Hallo {Vorname}, für deinen Start fehlt uns noch: {Punkt}. Bitte bring es zum nächsten Übungsabend mit oder schick es uns.' },
+    V09: { anlass: 'Einladung Übungsabend', text: 'Hallo zusammen! Nächster Übungsabend:\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nBitte kurz zu- oder absagen:\n{Link}' },
+    V10: { anlass: 'Erinnerung Übungsabend', text: 'Erinnerung: Morgen ist Übungsabend!\n{Datum}, {Zeit} Uhr\nThema: {Thema}\n\nWer noch nicht geantwortet hat, bitte kurz zu- oder absagen:\n{Link}' },
+    V11: { text: 'Hallo {Vorname}, kommst du zum Übungsabend am {Datum} ({Zeit} Uhr)? Bitte kurz zu- oder absagen: {Link}' },
   };
   function vorlage(anlass) {
     const v = D().Vorlagen.find((x) => x.Anlass === anlass && x.Aktiv !== 'nein');
@@ -370,7 +378,14 @@
   function vorlagenErgaenzen() {
     if (!istAdmin() || !S.server) return;
     VORLAGEN_STANDARD.forEach((v) => {
-      if (!D().Vorlagen.some((x) => x.ID === v[0] || x.Anlass === v[1])) aendern('Vorlagen', { ID: v[0], Anlass: v[1], Text: v[2], Aktiv: 'ja' });
+      const da = D().Vorlagen.find((x) => x.ID === v[0]) || D().Vorlagen.find((x) => x.Anlass === v[1]);
+      if (!da) { aendern('Vorlagen', { ID: v[0], Anlass: v[1], Text: v[2], Aktiv: 'ja' }); return; }
+      const alt = VORLAGEN_ALT[v[0]];
+      if (!alt || da.ID !== v[0]) return;
+      const row = { ID: da.ID };
+      if (alt.anlass && da.Anlass === alt.anlass) row.Anlass = v[1];
+      if (alt.text && String(da.Text) === alt.text) row.Text = v[2];
+      if (Object.keys(row).length > 1) aendern('Vorlagen', row);
     });
   }
   function varianteSichtbar(v) { return v && !/^Übernahme/i.test(v) ? v : ''; }
@@ -392,6 +407,11 @@
     return D().Termine.filter((t) => t.Art === art && t.Aktiv !== 'nein' && t.Beginn >= heute() && (!t.Anmeldeschluss || t.Anmeldeschluss >= heute()))
       .sort((a, b) => String(a.Beginn).localeCompare(String(b.Beginn))).slice(0, 4)
       .map((t) => '• ' + lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? '–' + lang(t.Ende) : '') + (varianteSichtbar(t.Variante) ? ' · ' + t.Variante : '') + (t.Anmeldeschluss ? ' · Anmeldung bis ' + lang(t.Anmeldeschluss) : '')).join('\n') || '• (noch keine Termine im Katalog)';
+  }
+  function ohneAnrede(t) { const r = String(t).replace(/^Hallo [^,\n]*,\s*/, ''); return r.charAt(0).toUpperCase() + r.slice(1); }
+  function sammelNachricht(p, punkte2) {
+    if (punkte2.length === 1) return nachricht(p, punkte2[0]);
+    return fuellen(vorlage('Sammel-Erinnerung'), { Vorname: p.Vorname || '', Punkte: punkte2.map((x) => '• ' + ohneAnrede(nachricht(p, x)).replace(/\n/g, '\n  ')).join('\n') });
   }
   function nachricht(p, punkt) {
     punkt = punkt || {};
@@ -439,7 +459,7 @@
   function kopf(titel, unter, opts) {
     opts = opts || {};
     return '<header class="kopf">' +
-      (opts.zurueck ? '<a class="knopf-rund zurueck" href="' + opts.zurueck + '" aria-label="Zurück">' + ICON.zurueck + '</a>' : '') +
+      (opts.zurueck ? '<a class="knopf-rund zurueck" href="' + opts.zurueck + '" data-act="zurueck" aria-label="Zurück">' + ICON.zurueck + '</a>' : '') +
       '<div class="titel">' + (unter ? '<div class="unter">' + esc(unter) + '</div>' : '') + '<h1>' + esc(titel) + '</h1>' +
       '<button class="syncpunkt" data-act="abgleich" id="syncstatus">' + statusHtml() + '</button></div>' +
       '<button class="knopf-rund" data-act="hilfe" data-bereich="' + esc(opts.hilfe || 'allgemein') + '" aria-label="Hilfe">?</button>' +
@@ -447,10 +467,11 @@
   }
   function leiste(aktiv) {
     const n = aufgabenAktuell().length + abendHinweise().length;
+    const na = meineAufgaben().length;
     const eintrag = (r, ic, label, badge) => '<a href="#/' + r + '" class="' + (aktiv === r ? 'an' : '') + '"' + (aktiv === r ? ' aria-current="page"' : '') + '><span class="sym">' + ic + (badge ? '<span class="badge">' + badge + '</span>' : '') + '</span>' + label + '</a>';
     return '<nav class="leiste" aria-label="Hauptnavigation">' +
       eintrag('aktuell', ICON.haus, 'Aktuell', n || '') + eintrag('volontaere', ICON.leute, 'Volontäre') +
-      eintrag('abend', ICON.kalender, 'Abend') + eintrag('stunden', ICON.uhr, 'Stunden') + eintrag('mehr', ICON.zahnrad, 'Einstellungen', meineAufgaben().length || '') + '</nav>';
+      eintrag('abend', ICON.kalender, 'Übung') + eintrag('stunden', ICON.uhr, 'Stunden') + eintrag('aufgaben', ICON.haken, 'Aufgaben', na || '') + eintrag('mehr', ICON.zahnrad, 'Einstellungen') + '</nav>';
   }
   function info(text) { return '<button class="info" data-act="hint" data-text="' + esc(text) + '" aria-label="Hinweis">i</button>'; }
   function pill(st, text) { return '<span class="pill s-' + st + '"><span aria-hidden="true">' + SYM[st] + '</span>' + esc(text) + '</span>'; }
@@ -576,74 +597,115 @@
   }
 
   // ── Aktuell ─────────────────────────────────────────────────
+  // ── Aktuell: Zähler, Filter, Sortierung ────────────────────
+  const AKT_KAT = [['kurse', 'Kurse & Prüfung'], ['ausb', 'Schulung & Uniform'], ['start', 'Interessenten'], ['orga', 'Übung & Stunden']];
+  function aktEinstellung() {
+    if (!S.akt) S.akt = Object.assign({ zeit: '', kat: {}, sort: 'dring' }, lade('volo.akt', {}));
+    return S.akt;
+  }
+  function aktEintraege() {
+    const l = [];
+    abendHinweise().forEach((x) => l.push(Object.assign({ art: 'hinweis', kat: 'orga', frist: x.frist || heute() }, x)));
+    aufgabenAktuell().forEach((x) => {
+      const pk = x.punkt;
+      const kat = x.typ === 'community' || (pk && pk.anf && pk.anf.Gilt_fuer_Status === 'Interessent') ? 'start' : pk && pk.anf ? 'ausb' : 'kurse';
+      l.push(Object.assign({ art: 'person', kat: kat }, x));
+    });
+    l.forEach((x) => { const t = tageBis(x.frist); x.zeit = x.st === 'miss' ? 'ueber' : (t === null || t <= 7) ? 'woche' : 'spaeter'; });
+    return l;
+  }
   function seiteAktuell() {
     const d = new Date();
-    const aufg = aufgabenAktuell();
-    const mein = meineAufgaben();
+    const E = aktEinstellung();
+    const alle = aktEintraege();
+    const zahlen = { ueber: 0, woche: 0, spaeter: 0 };
+    alle.forEach((x) => { zahlen[x.zeit]++; });
+    const katAn = Object.keys(E.kat).filter((k) => E.kat[k]);
+    let liste = alle.filter((x) => (!E.zeit || x.zeit === E.zeit) && (!katAn.length || katAn.indexOf(x.kat) >= 0));
+    const name2 = (x) => (x.p ? name(x.p) : '~');
+    if (E.sort === 'datum') liste.sort((a, b) => String(a.frist).localeCompare(String(b.frist)) || PRIO[a.st] - PRIO[b.st]);
+    else if (E.sort === 'person') liste.sort((a, b) => name2(a).localeCompare(name2(b)) || PRIO[a.st] - PRIO[b.st]);
+    else liste.sort((a, b) => PRIO[a.st] - PRIO[b.st] || String(a.frist).localeCompare(String(b.frist)));
     const bereit = aktivePersonen().filter((p) => !abwesend(p) && terminStand(p, 'Prüfung').bereit);
     const lange = aktivePersonen().filter((p) => p.Status === 'In Ausbildung' && !abwesend(p)).filter((p) => { const a = anwesenheit(p); return a.von >= 3 && (!a.letzte || tageBis(a.letzte) < -42); });
+    const mein = meineAufgaben();
     const tag = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()];
     let h = kopf('Aktuell', tag, { hilfe: 'aktuell' }) + '<main class="inhalt">';
-    const hinw = abendHinweise();
-    h += '<div class="abschnitt">Zu erledigen · ' + (aufg.length + hinw.length) + info('Fristen werden pro Person aus dem zugeteilten Termin und dem Eintritt in die Community berechnet. Abwesende sind ausgeblendet.') + '</div>';
-    hinw.forEach((x) => { h += hinweisKarte(x); });
-    if (!aufg.length && !hinw.length) h += '<div class="karte gruen"><span class="fett">Alles erledigt.</span><span class="klein">Keine offenen Fristen.</span></div>';
-    aufg.slice(0, 25).forEach((a) => { h += aufgabeKarte(a); });
-    if (aufg.length > 25) h += '<a class="knopf" href="#/volontaere">Alle ' + aufg.length + ' Punkte in der Liste ansehen</a>';
-    if (bereit.length) {
-      h += '<a class="karte gruen" style="text-decoration:none;color:inherit" href="#/volontaere"><div class="zeile"><span class="kreis an" aria-hidden="true">✓</span><div class="wachsen"><div class="fett">' + bereit.length + ' bereit für die Prüfung</div><div class="klein" style="color:#1D4F2A">' + esc(bereit.map(name).join(', ')) + '</div></div></div></a>';
+    // Zähler = Filter
+    h += '<div class="kacheln" role="group" aria-label="Nach Dringlichkeit filtern">' + [['ueber', 'Überfällig', 'miss'], ['woche', 'Diese Woche', 'due'], ['spaeter', 'Später', 'open']].map((k) =>
+      '<button class="kachel k-' + k[2] + (E.zeit === k[0] ? ' an' : '') + '" aria-pressed="' + (E.zeit === k[0]) + '" data-act="akt-zeit" data-z="' + k[0] + '"><b>' + zahlen[k[0]] + '</b>' + k[1] + '</button>').join('') + '</div>';
+    h += '<div class="auswahl">' + AKT_KAT.map((k) => { const n = alle.filter((x) => x.kat === k[0] && (!E.zeit || x.zeit === E.zeit)).length; return '<button class="chip ' + (E.kat[k[0]] ? 'an' : '') + '" aria-pressed="' + !!E.kat[k[0]] + '" data-act="akt-kat" data-k="' + k[0] + '">' + (E.kat[k[0]] ? '✓ ' : '') + k[1] + ' · ' + n + '</button>'; }).join('') + '</div>';
+    h += '<div class="sortierung"><span class="klein">Sortieren:</span>' + [['dring', 'Dringlichkeit'], ['datum', 'Datum'], ['person', 'Person']].map((o) =>
+      '<button class="' + (E.sort === o[0] ? 'an' : '') + '" data-act="akt-sort" data-s="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+    if (!alle.length) h += '<div class="karte gruen"><span class="fett">Alles erledigt.</span><span class="klein">Keine offenen Fristen.</span></div>';
+    else if (!liste.length) h += '<div class="leer">Nichts für diesen Filter. <button class="dezent" data-act="akt-reset">Filter zurücksetzen</button></div>';
+    const max = S.aktAlle ? liste.length : 12;
+    let letztePerson = '';
+    liste.slice(0, max).forEach((x) => {
+      if (E.sort === 'person') {
+        const pn = x.p ? x.p.ID : '_';
+        if (pn !== letztePerson) { h += '<div class="gruppe">' + (x.p ? '<a href="#/person/' + x.p.ID + '">' + esc(name(x.p)) + ' ›</a>' : 'Übung, Stunden & Team') + '</div>'; letztePerson = pn; }
+      }
+      h += x.art === 'hinweis' ? hinweisKarte(x) : aufgabeKarte(x, E.sort === 'person');
+    });
+    if (liste.length > max) h += '<button class="knopf" data-act="akt-alle">Weitere ' + (liste.length - max) + ' anzeigen</button>';
+    else if (S.aktAlle && liste.length > 12) h += '<button class="dezent" data-act="akt-alle">Weniger anzeigen</button>';
+    // Kurz-Infos
+    if (bereit.length || mein.length) {
+      h += '<div class="abschnitt">Auf einen Blick</div>';
+      if (mein.length) h += '<a class="karte kompakt-hinweis" href="#/aufgaben"><span class="pill s-reg">' + mein.length + '</span><span class="wachsen fett">' + (mein.length === 1 ? 'Offene Aufgabe für dich' : 'Offene Aufgaben für dich') + '</span><span class="pfeil">›</span></a>';
+      if (bereit.length) h += '<a class="karte gruen kompakt-hinweis" href="#/volontaere"><span class="pill s-ok">' + bereit.length + '</span><span class="wachsen"><span class="fett">bereit für die Prüfung</span><span class="klein" style="display:block;color:#1D4F2A">' + esc(bereit.map((p) => p.Vorname).join(', ')) + '</span></span><span class="pfeil">›</span></a>';
     }
-    h += '<div class="abschnitt">Meine Aufgaben · ' + mein.length + '</div>';
-    if (!mein.length) h += '<div class="klein">Keine offenen Aufgaben. <a href="#/aufgaben">Alle Aufgaben</a></div>';
-    mein.forEach((a) => { h += aufgabeZeile(a); });
-    h += '<div class="abschnitt">Demnächst</div><div class="karte" style="padding:0.25rem 0.875rem">';
+    // Demnächst
     const kommend = [];
     D().Uebungsabende.filter((a) => a.Datum >= heute()).sort((a, b) => a.Datum.localeCompare(b.Datum)).slice(0, 2).forEach((a) => {
-      kommend.push({ datum: a.Datum, titel: 'Übungsabend' + (a.Thema ? ' · ' + a.Thema : ''), sub: (a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : ''), link: '#/abend/' + a.ID, knopf: 'Starten' });
+      kommend.push({ datum: a.Datum, titel: 'Übung' + (a.Thema ? ' · ' + a.Thema : ''), sub: (a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : ''), link: '#/abend/' + a.ID, knopf: a.Datum === heute() ? 'Starten' : 'Öffnen' });
     });
     D().Termine.filter((t) => t.Beginn >= heute() && tageBis(t.Beginn) <= 45).forEach((t) => {
       const wer = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).map((z) => person(z.Person_ID)).filter(Boolean);
-      if (wer.length) kommend.push({ datum: t.Beginn, titel: t.Art + ' beginnt' + (t.Variante ? ' · ' + t.Variante : ''), sub: wer.map((p) => p.Vorname).join(', ') });
+      if (wer.length) kommend.push({ datum: t.Beginn, titel: terminName(t) + ' beginnt', sub: wer.map((p) => p.Vorname).join(', ') });
     });
     D().Personen.filter((p) => p.Abwesend_bis && p.Abwesend_bis >= heute() && (p.Status === 'In Ausbildung' || p.Status === 'Interessent')).forEach((p) => {
       kommend.push({ datum: p.Abwesend_von > heute() ? p.Abwesend_von : heute(), titel: p.Vorname + ' abwesend bis ' + kurz(p.Abwesend_bis), sub: (p.Abwesend_Grund ? p.Abwesend_Grund + ' · ' : '') + 'Erinnerungen pausiert', link: '#/person/' + p.ID });
     });
-    lange.forEach((p) => { const a = anwesenheit(p); kommend.push({ datum: heute(), titel: p.Vorname + ' länger nicht da', sub: 'zuletzt ' + (a.letzte ? lang(a.letzte) : 'noch nie') + ' · ' + a.da + ' von ' + a.von + ' Abenden', link: '#/person/' + p.ID }); });
+    lange.forEach((p) => { const a = anwesenheit(p); kommend.push({ datum: heute(), titel: p.Vorname + ' länger nicht da', sub: 'zuletzt ' + (a.letzte ? lang(a.letzte) : 'noch nie') + ' · ' + a.da + ' von ' + a.von + ' Übungen', link: '#/person/' + p.ID }); });
     kommend.sort((a, b) => a.datum.localeCompare(b.datum));
+    h += '<details class="aufklapp"' + (lade('volo.demnaechst', true) ? ' open' : '') + ' data-merk="volo.demnaechst"><summary class="abschnitt">Demnächst · ' + kommend.length + '</summary><div class="karte" style="padding:0.25rem 0.875rem">';
     if (!kommend.length) h += '<div class="leer">Nichts in den nächsten Wochen.</div>';
     kommend.forEach((k, i) => {
-      h += '<div class="zeile" style="padding:0.6rem 0;' + (i < kommend.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="datum-box"><span>' + wochentag(k.datum).toUpperCase() + '</span><b>' + kurz(k.datum) + '</b></div>' +
+      h += '<div class="zeile" style="padding:0.55rem 0;' + (i < kommend.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="datum-box"><span>' + wochentag(k.datum).toUpperCase() + '</span><b>' + kurz(k.datum) + '</b></div>' +
         '<div class="wachsen">' + (k.link && !k.knopf ? '<a href="' + k.link + '" style="color:inherit;text-decoration:none">' : '') + '<div class="fett">' + esc(k.titel) + '</div><div class="klein">' + esc(k.sub) + '</div>' + (k.link && !k.knopf ? '</a>' : '') + '</div>' +
         (k.knopf ? '<a class="knopf dunkel klein-k" href="' + k.link + '">' + k.knopf + '</a>' : '') + '</div>';
     });
-    h += '</div></main>' + leiste('aktuell');
+    h += '</div></details></main>' + leiste('aktuell');
     return h;
   }
 
-  function aufgabeKarte(a) {
+  function aufgabeKarte(a, ohnePerson) {
     const p = a.p, x = a.punkt;
     let haupt = '', neben = '';
-    const text = nachricht(p, x);
-    const wa = waLink(p, text);
+    const wa = x ? waLink(p, nachricht(p, x)) : '';
+    const zp = '<a class="knopf klein-k" href="#/person/' + p.ID + '">Zur Person</a>';
     if (a.typ === 'community') {
-      haupt = kannSchreiben() ? '<button class="knopf haupt" data-act="community" data-id="' + p.ID + '">Aufgenommen ✓</button>' : '';
-      neben = '<a class="knopf" href="#/person/' + p.ID + '">Zur Person</a>';
+      haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="community" data-id="' + p.ID + '">Aufgenommen ✓</button>' : '';
+      neben = zp;
     } else if (x.ergebnisFehlt) {
-      haupt = kannSchreiben() ? '<button class="knopf haupt" data-act="ergebnis" data-zid="' + x.zut.ID + '">Ergebnis eintragen</button>' : '';
-      neben = '<a class="knopf" href="#/person/' + p.ID + '">Zur Person</a>';
+      haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="ergebnis" data-zid="' + x.zut.ID + '">Ergebnis eintragen</button>' : '';
+      neben = zp;
     } else if (x.zuweisen) {
-      haupt = kannSchreiben() ? '<button class="knopf haupt" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '">Termin zuweisen</button>' : '';
-      neben = '<a class="knopf" href="#/person/' + p.ID + '">Zur Person</a>';
+      haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '">Termin zuweisen</button>' : '';
+      neben = zp;
     } else {
-      haupt = wa ? '<a class="knopf haupt" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : '<a class="knopf" href="#/person/' + p.ID + '">Zur Person</a>';
+      haupt = wa ? '<a class="knopf haupt klein-k" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : zp;
       if (kannSchreiben()) {
-        if (x.anf) neben = '<button class="knopf" data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '">Erledigt ✓</button>';
-        else if (x.zut && x.verpasst) neben = '<button class="knopf" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '">Neu zuordnen</button>';
-        else if (x.zut) neben = '<button class="knopf" data-act="angemeldet" data-zid="' + x.zut.ID + '">Angemeldet ✓</button>';
+        if (x.anf) neben = '<button class="knopf klein-k" data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '">Erledigt ✓</button>';
+        else if (x.zut && x.verpasst) neben = '<button class="knopf klein-k" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '">Neu zuordnen</button>';
+        else if (x.zut) neben = '<button class="knopf klein-k" data-act="angemeldet" data-zid="' + x.zut.ID + '">Angemeldet ✓</button>';
       }
     }
-    return '<div class="karte"><div class="zeile oben"><span class="pill s-' + a.st + '" style="min-width:3.4rem">' + esc(a.wann) + '</span>' +
-      '<div class="wachsen"><div class="gross" style="font-size:1.05rem">' + esc(a.titel) + '</div><div class="klein"><a href="#/person/' + p.ID + '" style="color:inherit">' + esc(a.sub) + '</a></div></div></div>' +
+    const sub = ohnePerson ? a.sub.replace(name(p), '').replace(/^ · /, '') : a.sub;
+    return '<div class="karte akt-karte"><div class="zeile oben"><span class="pill s-' + a.st + '">' + esc(a.wann) + '</span>' +
+      '<div class="wachsen"><div class="fett">' + esc(a.titel) + '</div>' + (sub ? '<div class="klein">' + (ohnePerson ? esc(sub) : '<a href="#/person/' + p.ID + '" style="color:inherit">' + esc(sub) + '</a>') + '</div>' : '') + '</div></div>' +
       '<div class="knopfreihe">' + haupt + neben + '</div></div>';
   }
   function aufgabeZeile(a) {
@@ -652,9 +714,10 @@
     const an = a.An_Nutzer && a.An_Nutzer !== S.auth.ich.ID ? 'für ' + nutzerName(a.An_Nutzer) : '';
     return '<div class="karte" style="flex-direction:row;align-items:center;gap:0.75rem">' +
       '<button class="haken ' + (a.Erledigt_am ? 'an' : '') + '" data-act="aufgabe-erledigt" data-id="' + a.ID + '" aria-label="' + (a.Erledigt_am ? 'Als offen markieren' : 'Als erledigt markieren') + '">' + (a.Erledigt_am ? '✓' : '') + '</button>' +
-      '<div class="wachsen"><div class="fett" style="' + (a.Erledigt_am ? 'text-decoration:line-through;color:#555' : '') + '">' + esc(a.Titel) + '</div>' +
+      '<' + (kannSchreiben() ? 'button data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" class="wachsen text-knopf"' : 'div class="wachsen"') + '><div class="fett" style="' + (a.Erledigt_am ? 'text-decoration:line-through;color:#555' : '') + '">' + esc(a.Titel) + '</div>' +
       '<div class="klein">' + esc([von, an].filter(Boolean).join(' · ') + faellig) + (a.Erledigt_am ? ' · erledigt ' + kurz(a.Erledigt_am) + (a.Erledigt_von ? ' von ' + esc(a.Erledigt_von) : '') : '') + '</div>' +
-      (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D;margin-top:0.2rem">' + esc(a.Beschreibung) + '</div>' : '') + '</div></div>';
+      (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D;margin-top:0.2rem">' + esc(a.Beschreibung) + '</div>' : '') + (a.Abend_ID && S.idx.abend[a.Abend_ID] ? '<div class="klein">zur Übung ' + kurz(S.idx.abend[a.Abend_ID].Datum) + '</div>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>' +
+      (a.Faellig_am && !a.Erledigt_am && a.Faellig_am < heute() ? pill('miss', 'überfällig') : '') + '</div>';
   }
 
   // ── Volontäre ───────────────────────────────────────────────
@@ -742,7 +805,7 @@
     // Anwesenheit
     const a = anwesenheit(p);
     if (p.Status !== 'Interessent') {
-      h += '<div class="abschnitt">Anwesenheit</div><div class="karte"><div class="zeile"><span class="gross">' + a.da + ' von ' + a.von + ' Übungsabenden</span></div>' +
+      h += '<div class="abschnitt">Anwesenheit</div><div class="karte"><div class="zeile"><span class="gross">' + a.da + ' von ' + a.von + ' Übungen</span></div>' +
         '<div class="klein">zuletzt ' + (a.letzte ? lang(a.letzte) : 'noch nie') + '</div>' + verlaufDiagramm(p) + '</div>';
     }
     if (p.Bemerkung) h += '<div class="abschnitt">Notiz</div><div class="karte" style="white-space:pre-wrap">' + esc(p.Bemerkung) + '</div>';
@@ -763,7 +826,12 @@
     const z = x.zut;
     if (z) {
       const t = termin(z.Termin_ID);
-      h += '<div class="klein" style="padding-left:0.25rem">' + esc((varianteSichtbar(t.Variante) ? t.Variante + ' · ' : '') + lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? '–' + lang(t.Ende) : '')) + (t.Anmeldeschluss ? ' · Anmeldeschluss ' + lang(t.Anmeldeschluss) : '') + (z.Nachmeldung === 'ja' ? ' · Nachmeldung' : '') + (z.Angemeldet_am ? ' · angemeldet am ' + lang(z.Angemeldet_am) : '') + '</div>';
+      const uebernahme = /^Übernahme/i.test(t.Variante || '');
+      h += '<div class="klein' + (x.st === 'reg' ? ' t-reg' : '') + '" style="padding-left:0.25rem">' + esc((varianteSichtbar(t.Variante) ? t.Variante + ' · ' : '') + lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? '–' + lang(t.Ende) : '')) + (t.Anmeldeschluss ? ' · Anmeldeschluss ' + lang(t.Anmeldeschluss) : '') + (z.Nachmeldung === 'ja' ? ' · Nachmeldung' : '') + (z.Angemeldet_am ? ' · angemeldet am ' + lang(z.Angemeldet_am) : '') + '</div>';
+    }
+    if (z && /^Übernahme/i.test((termin(z.Termin_ID) || {}).Variante || '') && x.st !== 'ok') {
+      h += '<div class="hinweis-box" style="padding:0.6rem 0.75rem">Datum aus der alten Tabelle übernommen. Stimmt es nicht, wähle hier den richtigen Termin aus dem Katalog.' +
+        (schreib ? ' <button class="knopf haupt klein-k" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '" data-ersetzen="1">Termin korrigieren</button>' : '') + '</div>';
     }
     if (schreib) {
       if (z) h += statusWahl(z, x.art);
@@ -843,8 +911,8 @@
     const p = person(id); if (p) return name(p);
     const z = D().Zuteilungen.find((x) => x.ID === id); if (z) { const t = termin(z.Termin_ID); return (person(z.Person_ID) ? name(person(z.Person_ID)) : '') + (t ? ' · ' + t.Art + ' ' + kurz(t.Beginn) : ''); }
     const er = D().Erledigungen.find((x) => x.ID === id); if (er) { const a = D().Anforderungen.find((x) => x.ID === er.Anforderung_ID); return (person(er.Person_ID) ? name(person(er.Person_ID)) : '') + (a ? ' · ' + a.Name : ''); }
-    const w = D().Anwesenheiten.find((x) => x.ID === id); if (w) { const ab = S.idx.abend[w.Abend_ID]; return (person(w.Person_ID) ? name(person(w.Person_ID)) : '') + (ab ? ' · Abend ' + kurz(ab.Datum) : ''); }
-    const ab = S.idx.abend[id]; if (ab) return 'Übungsabend ' + kurz(ab.Datum);
+    const w = D().Anwesenheiten.find((x) => x.ID === id); if (w) { const ab = S.idx.abend[w.Abend_ID]; return (person(w.Person_ID) ? name(person(w.Person_ID)) : '') + (ab ? ' · Übung ' + kurz(ab.Datum) : ''); }
+    const ab = S.idx.abend[id]; if (ab) return 'Übung ' + kurz(ab.Datum);
     const t = S.idx.taet[id]; if (t) return 'Tätigkeit ' + kurz(t.Datum) + (t.Bemerkung ? ' · ' + t.Bemerkung : '');
     const tm = termin(id); if (tm) return tm.Art + ' ' + kurz(tm.Beginn);
     const au = D().Aufgaben.find((x) => x.ID === id); if (au) return 'Aufgabe · ' + au.Titel;
@@ -890,27 +958,27 @@
     return h + '</main>' + leiste('volontaere');
   }
 
-  // ── Übungsabende ────────────────────────────────────────────
+  // ── Übungen ────────────────────────────────────────────
   function seiteAbende() {
     const ab = D().Uebungsabende.slice().sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
     const kommend = ab.filter((a) => a.Datum >= heute()).reverse();
     const vergangen = ab.filter((a) => a.Datum < heute());
-    let h = kopf('Übungsabende', '', { hilfe: 'abend' }) + '<main class="inhalt">' +
+    let h = kopf('Übungen', '', { hilfe: 'abend' }) + '<main class="inhalt">' +
       '<div class="knopfreihe">' + (kannSchreiben() ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
     const zeile = (a) => {
       const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
       return '<a class="karte" href="#/abend/' + a.ID + '" style="text-decoration:none;color:inherit;flex-direction:row;align-items:center"><div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
-        '<div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übungsabend') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (a.Datum >= heute() && !n ? zusageZahlen(a.ID).ja + ' zugesagt' : n + ' anwesend') + '</div></div>' +
+        '<div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (a.Datum >= heute() && !n ? zusageZahlen(a.ID).ja + ' zugesagt' : n + ' anwesend') + '</div></div>' +
         (a.Abgeschlossen_am ? (a.Exportiert_am ? pill('ok', 'versendet') : pill('due', 'nicht versendet')) : '') + '</a>';
     };
-    h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Kein Abend geplant.</div>');
-    h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Abende erfasst.</div>');
-    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Abend</button>' : '') + leiste('abend');
+    h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine Übung geplant.</div>');
+    h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>');
+    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
   }
   function anwesenheitVon(abendId, pid) { return D().Anwesenheiten.find((w) => w.Abend_ID === abendId && w.Person_ID === pid); }
   function seiteAbend(id) {
     const a = S.idx.abend[id];
-    if (!a) return kopf('Nicht gefunden', '', { zurueck: '#/abend' }) + '<main class="inhalt"><div class="leer">Dieser Abend existiert nicht.</div></main>';
+    if (!a) return kopf('Nicht gefunden', '', { zurueck: '#/abend' }) + '<main class="inhalt"><div class="leer">Diese Übung existiert nicht.</div></main>';
     const zu = a.Abgeschlossen_am;
     const schreib = kannSchreiben() && !zu;
     const haeufig = {};
@@ -922,9 +990,9 @@
     pers.sort((x, y) => (y.Status === 'In Ausbildung') - (x.Status === 'In Ausbildung') || (haeufig[y.ID] || 0) - (haeufig[x.ID] || 0) || name(x).localeCompare(name(y)));
     const fehlend = da.filter((w) => !w.Unterschrift_Datei).length;
     const unbest = da.filter((w) => w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von);
-    let h = kopf((wochentag(a.Datum) + ' ' + lang(a.Datum)), 'Übungsabend', { zurueck: '#/abend', hilfe: 'abend' }) + '<main class="inhalt">';
+    let h = kopf((wochentag(a.Datum) + ' ' + lang(a.Datum)), 'Übung', { zurueck: '#/abend', hilfe: 'abend' }) + '<main class="inhalt">';
     h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(a.Thema || 'Ohne Thema') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · Leitung: ' + a.Kursleiter : '')) + '</div></div>' +
-      (kannSchreiben() ? '<button class="rund-icon" style="background:#F0F0F0" data-act="abend-bearbeiten" data-id="' + id + '" aria-label="Abend bearbeiten">' + ICON.stift + '</button>' : '') + '</div>' +
+      (kannSchreiben() ? '<button class="rund-icon" style="background:#F0F0F0" data-act="abend-bearbeiten" data-id="' + id + '" aria-label="Übung bearbeiten">' + ICON.stift + '</button>' : '') + '</div>' +
       '<div class="zeile"><span class="gross" style="font-size:1.6rem">' + da.length + '</span><span class="klein">anwesend' + (fehlend ? ' · ' + fehlend + ' Unterschrift' + (fehlend > 1 ? 'en fehlen' : ' fehlt') : '') + '</span></div></div>';
     if (!zu && kannSchreiben()) {
       const zs = zusageZahlen(id);
@@ -935,19 +1003,19 @@
         (kannSchreiben() ? '<div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + id + '">PDF teilen</button><button class="knopf" data-act="abend-oeffnen" data-id="' + id + '">Wieder öffnen</button></div>' : '') + '</div>';
     }
     if (schreib && unbest.length) h += '<div class="hinweis-box">' + unbest.length + ' per QR-Code eingecheckt, bitte bestätigen. <button class="knopf haupt klein-k" data-act="alle-bestaetigen" data-id="' + id + '">Alle bestätigen</button></div>';
-    h += '<div class="abschnitt">' + (schreib ? 'Antippen, wer da ist' : 'Anwesend') + info('Tippe eine Person an, um sie als anwesend zu markieren. Danach unterschreibt sie mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich der Abend abschließen.') + '</div>';
+    h += '<div class="abschnitt">' + (schreib ? 'Antippen, wer da ist' : 'Anwesend') + info('Tippe eine Person an, um sie als anwesend zu markieren. Danach unterschreibt sie mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.') + '</div>';
     pers.forEach((p) => {
       const w = idsDa[p.ID];
       if (!schreib && !w) return;
       const sig = w && w.Unterschrift_Datei;
       h += '<div class="anw ' + (w ? 'an' : '') + '"' + (schreib ? ' role="button" tabindex="0" data-act="anwesend" data-abend="' + id + '" data-id="' + p.ID + '"' : '') + ' aria-pressed="' + !!w + '">' +
-        '<span class="kreis ' + (w ? 'an' : '') + '" aria-hidden="true">' + (w ? '✓' : '') + '</span><span class="wachsen"><span class="fett" style="display:block">' + esc(name(p)) + '</span><span class="klein">' + esc(w && w.Quelle === 'QR-Check-in' ? 'per QR-Code' + (w.Bestaetigt_von ? ' · bestätigt' : '') : p.Status === 'Interessent' ? 'Interessent' : (haeufig[p.ID] || 0) + ' Abende bisher') + zusageMarke(id, p.ID, w) + (w && (w.Von_abweichend || w.Bis_abweichend) ? ' · ' + esc((w.Von_abweichend || a.Von) + '–' + (w.Bis_abweichend || a.Bis)) : '') + '</span></span>' +
+        '<span class="kreis ' + (w ? 'an' : '') + '" aria-hidden="true">' + (w ? '✓' : '') + '</span><span class="wachsen"><span class="fett" style="display:block">' + esc(name(p)) + '</span><span class="klein">' + esc(w && w.Quelle === 'QR-Check-in' ? 'per QR-Code' + (w.Bestaetigt_von ? ' · bestätigt' : '') : p.Status === 'Interessent' ? 'Interessent' : (haeufig[p.ID] || 0) + ' Übungen bisher') + zusageMarke(id, p.ID, w) + (w && (w.Von_abweichend || w.Bis_abweichend) ? ' · ' + esc((w.Von_abweichend || a.Von) + '–' + (w.Bis_abweichend || a.Bis)) : '') + '</span></span>' +
         (w ? (sig ? (schreib && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von ? '<button class="knopf haupt klein-k" data-act="bestaetigen" data-wid="' + w.ID + '">Bestätigen</button>' : '<span class="klein t-ok" style="font-weight:700">unterschrieben</span>') : (schreib ? '<button class="knopf haupt klein-k" data-act="unterschrift" data-wid="' + w.ID + '">Unterschreiben</button>' : '<span class="klein t-miss" style="font-weight:700">Unterschrift fehlt</span>')) : '') +
         (w && schreib ? '<button class="rund-icon" style="width:2.5rem;height:2.5rem;background:#F0F0F0" data-act="zeit-abweichend" data-wid="' + w.ID + '" aria-label="Abweichende Zeit">' + ICON.uhr.replace('currentColor', '#555') + '</button>' : '') + '</div>';
     });
     if (schreib) {
       h += '<div class="klein" style="text-align:center">' + (da.length ? (fehlend ? fehlend + ' Unterschrift' + (fehlend > 1 ? 'en fehlen' : ' fehlt') + ' noch' : unbest.length ? unbest.length + ' QR-Check-in' + (unbest.length > 1 ? 's' : '') + ' noch bestätigen' : 'Alle Anwesenden haben unterschrieben') : 'Noch niemand eingetragen') + '</div>' +
-        '<button class="knopf haupt breit" data-act="abend-abschliessen" data-id="' + id + '" ' + (!da.length || fehlend || unbest.length ? 'disabled' : '') + '>Abend abschließen</button>';
+        '<button class="knopf haupt breit" data-act="abend-abschliessen" data-id="' + id + '" ' + (!da.length || fehlend || unbest.length ? 'disabled' : '') + '>Übung abschließen</button>';
     }
     return h + '</main>' + leiste('abend');
   }
@@ -992,16 +1060,21 @@
   // ── Aufgaben ────────────────────────────────────────────────
   function seiteAufgaben() {
     const tab = S.aufgabenTab;
-    let liste = D().Aufgaben.slice();
+    const alle = D().Aufgaben;
+    const zahl3 = { meine: alle.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am).length, vergeben: alle.filter((a) => a.Von_Nutzer === S.auth.ich.ID && a.An_Nutzer !== S.auth.ich.ID && !a.Erledigt_am).length, offen: alle.filter((a) => !a.Erledigt_am).length };
+    let liste = alle.slice();
     if (tab === 'meine') liste = liste.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am);
+    else if (tab === 'vergeben') liste = liste.filter((a) => a.Von_Nutzer === S.auth.ich.ID && a.An_Nutzer !== S.auth.ich.ID && !a.Erledigt_am);
     else if (tab === 'offen') liste = liste.filter((a) => !a.Erledigt_am);
     else liste = liste.filter((a) => a.Erledigt_am);
     liste.sort((a, b) => tab === 'erledigt' ? String(b.Erledigt_am).localeCompare(String(a.Erledigt_am)) : String(a.Faellig_am || '9').localeCompare(String(b.Faellig_am || '9')));
-    let h = kopf('Aufgaben im Team', '', { zurueck: '#/mehr', hilfe: 'aufgaben' }) + '<main class="inhalt"><div class="auswahl">' +
-      [['meine', 'Meine'], ['offen', 'Alle offenen'], ['erledigt', 'Erledigt']].map((t) => '<button class="chip ' + (tab === t[0] ? 'an' : '') + '" data-act="aufg-tab" data-t="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
-    if (!liste.length) h += '<div class="leer">Keine Aufgaben.</div>';
-    liste.forEach((a) => { h += aufgabeZeile(a); });
-    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="aufgabe-neu">' + ICON.plus + 'Aufgabe</button>' : '') + leiste('mehr');
+    let h = kopf('Aufgaben', 'im Team', { hilfe: 'aufgaben' }) + '<main class="inhalt"><div class="auswahl">' +
+      [['meine', 'Für mich', zahl3.meine], ['vergeben', 'Von mir vergeben', zahl3.vergeben], ['offen', 'Alle offenen', zahl3.offen], ['erledigt', 'Erledigt', '']].map((t) => '<button class="chip ' + (tab === t[0] ? 'an' : '') + '" data-act="aufg-tab" data-t="' + t[0] + '">' + t[1] + (t[2] !== '' ? ' · ' + t[2] : '') + '</button>').join('') + '</div>';
+    if (!liste.length) h += '<div class="leer">' + (tab === 'meine' ? 'Nichts zu tun. Neue Aufgaben verteilst du mit „+ Aufgabe“.' : 'Keine Aufgaben.') + '</div>';
+    const ueber = liste.filter((a) => !a.Erledigt_am && a.Faellig_am && a.Faellig_am < heute());
+    if (ueber.length && tab !== 'erledigt') h += '<div class="abschnitt t-miss">Überfällig · ' + ueber.length + '</div>' + ueber.map(aufgabeZeile).join('') + '<div class="abschnitt">Offen</div>';
+    liste.filter((a) => ueber.indexOf(a) < 0).forEach((a) => { h += aufgabeZeile(a); });
+    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="aufgabe-neu">' + ICON.plus + 'Aufgabe</button>' : '') + leiste('aufgaben');
   }
 
   // ── Verlauf, Termine, Nutzer, Mehr ──────────────────────────
@@ -1059,7 +1132,6 @@
     const schrift = lade(LS.schrift, 1);
     const eintrag = (href, text, extra) => '<a href="' + href + '">' + text + (extra ? '<span class="klein" style="margin-left:auto">' + extra + '</span>' : '<span class="pfeil">›</span>') + '</a>';
     let h = kopf('Einstellungen', S.auth.ich.Name + ' · ' + S.auth.ich.Rolle, { hilfe: 'mehr' }) + '<main class="inhalt"><div class="karte menue" style="padding:0 0.875rem">' +
-      eintrag('#/aufgaben', 'Aufgaben im Team', meineAufgaben().length ? meineAufgaben().length + ' für mich' : '') +
       eintrag('#/historie', 'Historie und Statistik') + eintrag('#/verlauf', 'Verlauf aller Änderungen') + eintrag('#/termine', 'Terminkatalog') + eintrag('#/anwesenheit', 'Anwesenheitsverlauf') + eintrag('#/vorlagen', 'Nachrichtenvorlagen') +
       (istAdmin() ? eintrag('#/nutzer', 'Nutzerkonten') : '') + '</div>';
     h += '<div class="abschnitt">Schriftgröße</div><div class="auswahl">' + [1, 2, 3].map((s) => '<button class="chip ' + (schrift === s ? 'an' : '') + '" data-act="schrift" data-s="' + s + '" style="font-size:' + (0.85 + s * 0.12) + 'rem">' + ['Normal', 'Groß', 'Sehr groß'][s - 1] + '</button>').join('') + '</div>';
@@ -1123,11 +1195,18 @@
         const ts = d.Termine.filter((t) => t.Art === art && t.Aktiv !== 'nein' && t.Beginn >= heute() && (!abB1 || t.Beginn > abB1)).sort((a, b) => String(a.Beginn).localeCompare(String(b.Beginn)));
         const varianteB1 = b1 ? termin(b1.Termin_ID).Variante : '';
         const nb = art === 'Prüfung' ? zutFuer(p.ID, 'Prüfung').filter((z) => z.Ergebnis === 'nicht bestanden').length : 0;
-        let inhalt = '<p style="margin:0">' + esc(name(p)) + (stand.zut ? ' · bisher: ' + esc(termin(stand.zut.Termin_ID).Art + ' ' + lang(termin(stand.zut.Termin_ID).Beginn)) + ' (wird als ' + (termin(stand.zut.Termin_ID).Beginn < heute() ? '„verpasst“' : '„verschoben“') + ' vermerkt)' : '') + '</p>';
+        let inhalt = '<p style="margin:0">' + esc(name(p)) + (stand.zut ? ' · bisher: ' + esc(termin(stand.zut.Termin_ID).Art + ' ' + lang(termin(stand.zut.Termin_ID).Beginn)) : '') + '</p>';
+        if (stand.zut) {
+          const bt = termin(stand.zut.Termin_ID);
+          const std = m.ersetzen || /^Übernahme/i.test(bt.Variante || '') ? 'ersetzen' : bt.Beginn < heute() ? 'verpasst' : 'verschoben';
+          inhalt += '<div class="feld">Was passiert mit dem bisherigen Termin?<div style="display:flex;flex-direction:column;gap:0.4rem">' +
+            [['verschoben', 'Verschoben (Person geht später)'], ['verpasst', 'Verpasst (nicht teilgenommen)'], ['ersetzen', 'War falsch eingetragen, einfach ersetzen']].map((o) =>
+              '<label class="zeile" style="font-weight:500"><input type="radio" name="alt" value="' + o[0] + '" form="zuteilen-form" ' + (o[0] === std ? 'checked' : '') + ' style="width:1.3rem;height:1.3rem;accent-color:#C8001A">' + o[1] + '</label>').join('') + '</div></div>';
+        }
         if (art === 'Prüfung' && nb) inhalt += '<div class="hinweis-box">Das wird Antritt ' + (nb + 1) + ' von 3 (WH' + nb + ').</div>';
         if (!ts.length) inhalt += '<div class="leer">Keine passenden Termine im Katalog. <a href="#/termine">Termin anlegen</a></div>';
         const hatVorschlag = art === 'Block 2' && varianteB1 && ts.some((t) => t.Variante === varianteB1);
-        inhalt += '<form data-form="zuteilen" style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
+        inhalt += '<form data-form="zuteilen" id="zuteilen-form" style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
           const spaet = t.Anmeldeschluss && t.Anmeldeschluss < heute();
           const vorschlag = art === 'Block 2' && varianteB1 && t.Variante === varianteB1;
           return '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer"><input type="radio" name="termin" value="' + t.ID + '" ' + ((vorschlag || (!hatVorschlag && i === 0)) ? 'checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + (vorschlag ? ' · Vorschlag' : '') + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Anmeldeschluss ' + lang(t.Anmeldeschluss)) + (spaet ? ' · <b class="t-miss">vorbei, nur als Nachmeldung</b>' : '') + '</div></div></label>';
@@ -1147,20 +1226,26 @@
       case 'erinnern': {
         const p = person(m.id);
         const offen = punkte(p).filter((x) => x.st !== 'ok' && x.st !== 'reg');
-        const text = m.text !== undefined ? m.text : nachricht(p, offen.slice().sort((a, b) => PRIO[a.st] - PRIO[b.st])[0] || {});
-        return fenster(m.titel || (p.Vorname + ' erinnern'), '<div class="auswahl">' + offen.map((x, i) => '<button class="chip" data-act="erinnern-punkt" data-id="' + p.ID + '" data-i="' + i + '">' + esc(x.kurz) + '</button>').join('') + '</div>' +
-          '<label class="feld">Nachricht<textarea id="erinnern-text" style="min-height:8rem">' + esc(text) + '</textarea></label><div class="knopfreihe"><button class="knopf haupt" data-act="senden-wa" data-id="' + p.ID + '">WhatsApp</button><button class="knopf" data-act="senden-sms" data-id="' + p.ID + '">SMS</button></div>');
+        if (!m.ausw && m.text === undefined) { const erst = offen.slice().sort((a, b) => PRIO[a.st] - PRIO[b.st])[0]; m.ausw = erst ? [offen.indexOf(erst)] : []; }
+        const ausw = (m.ausw || []).filter((i) => offen[i]).sort((a, b) => a - b);
+        const gewaehlt = ausw.map((i) => offen[i]);
+        const text = m.text !== undefined ? m.text : gewaehlt.length ? sammelNachricht(p, gewaehlt) : 'Hallo ' + p.Vorname + ', ';
+        const anlass = m.anlass || (gewaehlt.length > 1 ? 'Sammel-Erinnerung (' + gewaehlt.map(vorlageFuer).join(', ') + ')' : gewaehlt.length ? vorlageFuer(gewaehlt[0]) : '');
+        return fenster(m.titel || (p.Vorname + ' erinnern'), (offen.length && !m.anlass ? '<div class="klein">Woran erinnern? Mehrere möglich.</div><div class="auswahl">' + offen.map((x, i) => { const an = ausw.indexOf(i) >= 0; return '<button class="chip ' + (an ? 'an' : '') + '" aria-pressed="' + an + '" data-act="erinnern-punkt" data-id="' + p.ID + '" data-i="' + i + '">' + (an ? '✓ ' : '') + esc(x.kurz) + '</button>'; }).join('') +
+          (offen.length > 1 ? '<button class="chip" data-act="erinnern-alle">' + (ausw.length === offen.length ? 'Keine' : 'Alle') + '</button>' : '') + '</div>' : '') +
+          '<label class="feld">Nachricht<textarea id="erinnern-text" style="min-height:8rem">' + esc(text) + '</textarea></label>' +
+          (anlass ? '<div class="klein">Vorlage: <b>' + esc(anlass) + '</b> · <a href="#/vorlagen">Vorlagen bearbeiten</a></div>' : '') + '<div class="knopfreihe"><button class="knopf haupt" data-act="senden-wa" data-id="' + p.ID + '">WhatsApp</button><button class="knopf" data-act="senden-sms" data-id="' + p.ID + '">SMS</button></div>');
       }
       case 'abend': {
         const a = m.id ? S.idx.abend[m.id] : { Datum: heute(), Von: einstellung('Uebungsabend_Von', '18:00'), Bis: einstellung('Uebungsabend_Bis', '20:00'), Kursleiter: S.auth.ich.Name };
-        return fenster(m.id ? 'Abend bearbeiten' : 'Neuer Übungsabend', '<form data-form="abend" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', a.Datum, 'date', 'required') +
+        return fenster(m.id ? 'Übung bearbeiten' : 'Neue Übung', '<form data-form="abend" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', a.Datum, 'date', 'required') +
           '<div class="felder2">' + feld('Von', 'Von', a.Von, 'time') + feld('Bis', 'Bis', a.Bis, 'time') + '</div>' + feld('Thema', 'Thema', a.Thema, 'text', 'placeholder="z. B. Reanimation"') +
           auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'zeit': {
         const w = d.Anwesenheiten.find((x) => x.ID === m.wid);
         const a = S.idx.abend[w.Abend_ID];
-        return fenster('Abweichende Zeit', '<p style="margin:0">' + esc(name(person(w.Person_ID))) + ' · Abend ' + esc((a.Von || '') + '–' + (a.Bis || '')) + '</p><form data-form="zeit" style="display:flex;flex-direction:column;gap:0.75rem"><div class="felder2">' + feld('Von', 'Von_abweichend', w.Von_abweichend || a.Von, 'time') + feld('Bis', 'Bis_abweichend', w.Bis_abweichend || a.Bis, 'time') + '</div><button class="knopf haupt breit" type="submit">Speichern</button></form>');
+        return fenster('Abweichende Zeit', '<p style="margin:0">' + esc(name(person(w.Person_ID))) + ' · Übung ' + esc((a.Von || '') + '–' + (a.Bis || '')) + '</p><form data-form="zeit" style="display:flex;flex-direction:column;gap:0.75rem"><div class="felder2">' + feld('Von', 'Von_abweichend', w.Von_abweichend || a.Von, 'time') + feld('Bis', 'Bis_abweichend', w.Bis_abweichend || a.Bis, 'time') + '</div><button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'unterschrift': {
         const w = d.Anwesenheiten.find((x) => x.ID === m.wid);
@@ -1175,12 +1260,17 @@
           '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'aufgabe': {
-        const kommend = d.Uebungsabende.filter((a) => a.Datum >= heute()).sort((a, b) => a.Datum.localeCompare(b.Datum));
-        return fenster('Neue Aufgabe', '<form data-form="aufgabe" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Was ist zu tun?', 'Titel', '', 'text', 'required') +
-          '<div class="feld">Für wen?<div class="auswahl">' + aktiveNutzer().map((n) => '<label class="chip" style="display:inline-flex;align-items:center;gap:0.4rem"><input type="radio" name="An_Nutzer" value="' + n.ID + '" ' + (n.ID === S.auth.ich.ID ? 'checked' : '') + ' style="accent-color:#C8001A">' + esc(n.Name + (n.ID === S.auth.ich.ID ? ' (ich)' : '')) + '</label>').join('') + '</div></div>' +
-          feld('Bis wann? (optional)', 'Faellig_am', kommend[0] ? kommend[0].Datum : '', 'date') +
-          auswahlFeld('Gehört zu (optional)', 'Abend_ID', [['', '–']].concat(kommend.map((a) => [a.ID, 'Übungsabend ' + wochentag(a.Datum) + ' ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : '')])), '') +
-          '<label class="feld">Notiz (optional)<textarea name="Beschreibung"></textarea></label><button class="knopf haupt breit" type="submit">Aufgabe zuweisen</button></form>');
+        const au = m.id ? d.Aufgaben.find((x) => x.ID === m.id) : null;
+        const kommend = d.Uebungsabende.filter((a) => a.Datum >= heute() || (au && a.ID === au.Abend_ID)).sort((a, b) => a.Datum.localeCompare(b.Datum));
+        const an = au ? au.An_Nutzer : S.auth.ich.ID;
+        return fenster(au ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', '<form data-form="aufgabe" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Was ist zu tun?', 'Titel', au ? au.Titel : '', 'text', 'required') +
+          '<div class="feld">Für wen?<div class="auswahl">' + aktiveNutzer().map((n) => '<label class="chip"><input type="radio" name="An_Nutzer" value="' + n.ID + '" ' + (n.ID === an ? 'checked' : '') + ' style="accent-color:#C8001A">' + esc(n.Name + (n.ID === S.auth.ich.ID ? ' (ich)' : '')) + '</label>').join('') + '</div></div>' +
+          feld('Bis wann? (optional)', 'Faellig_am', au ? au.Faellig_am : (kommend[0] ? kommend[0].Datum : ''), 'date') +
+          auswahlFeld('Gehört zu (optional)', 'Abend_ID', [['', '–']].concat(kommend.map((a) => [a.ID, 'Übung ' + wochentag(a.Datum) + ' ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : '')])), au ? au.Abend_ID : '') +
+          '<label class="feld">Notiz (optional)<textarea name="Beschreibung">' + esc(au ? au.Beschreibung : '') + '</textarea></label>' +
+          (au ? '<div class="klein">Angelegt von ' + esc(nutzerName(au.Von_Nutzer)) + (au.Angelegt_am ? ' am ' + lang(au.Angelegt_am) : '') + '</div>' : '') +
+          '<button class="knopf haupt breit" type="submit">' + (au ? 'Speichern' : 'Aufgabe zuweisen') + '</button>' +
+          (au ? '<button class="knopf breit" type="button" data-act="aufgabe-erledigt" data-id="' + au.ID + '" data-zu="1">' + (au.Erledigt_am ? 'Wieder öffnen' : 'Als erledigt markieren') + '</button>' : '') + '</form>');
       }
       case 'termin': {
         const t = m.id ? termin(m.id) : { Art: 'Block 1', Ort: 'Bildungszentrum Graz, Hergottwiesgasse 281, 8055 Graz' };
@@ -1209,7 +1299,7 @@
       case 'qr': return fensterQr(m);
       case 'teilen': return fenster(m.titel, '<label class="feld">Text<textarea id="teilen-text" style="min-height:10rem">' + esc(m.text) + '</textarea></label><div class="knopfreihe"><button class="knopf haupt" data-act="teilen-wa">WhatsApp</button><button class="knopf" data-act="teilen-system">Teilen …</button></div>');
       case 'versendet': return fenster('Versendet?', '<p style="margin:0">Wurde „' + esc(m.titel) + '“ versendet? Dann vermerke ich das, damit keine Erinnerung mehr kommt.</p><div class="knopfreihe"><button class="knopf haupt" data-act="versendet-ja">Ja, versendet</button><button class="knopf" data-act="fenster-zu">Noch nicht</button></div>');
-      case 'jetzt-pdf': return fenster('Abend abgeschlossen', '<p style="margin:0">Soll die Anwesenheitsliste gleich als PDF verschickt werden?</p><div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + esc(m.id) + '">PDF teilen</button><button class="knopf" data-act="fenster-zu">Später</button></div>');
+      case 'jetzt-pdf': return fenster('Übung abgeschlossen', '<p style="margin:0">Soll die Anwesenheitsliste gleich als PDF verschickt werden?</p><div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + esc(m.id) + '">PDF teilen</button><button class="knopf" data-act="fenster-zu">Später</button></div>');
       case 'nutzer-neu': {
         return fenster('Neuer Nutzer', '<form data-form="nutzer-neu" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Name', 'name', '', 'text', 'required') + auswahlFeld('Rolle', 'rolle', ['Übungsleiter', 'Ortsstellenleitung', 'Admin'], 'Übungsleiter') + '<button class="knopf haupt breit" type="submit">Einladung erstellen</button></form>');
       }
@@ -1219,20 +1309,20 @@
 
   // ── Hilfe ───────────────────────────────────────────────────
   const HILFE = {
-    allgemein: [['Die Bereiche', 'Unten wechselst du zwischen Aktuell (was ansteht), Volontäre (alle Personen), Abend (Übungsabende), Stunden (Zusatz-Tätigkeiten) und Einstellungen. Unter Einstellungen findest du auch Aufgaben, Historie, Verlauf, Termine und Anwesenheitsverlauf.'],
+    allgemein: [['Die Bereiche', 'Unten wechselst du zwischen Aktuell (was ansteht), Volontäre (alle Personen), Übung (Übungen mit Anwesenheit), Stunden (Zusatz-Tätigkeiten), Aufgaben (im Team) und Einstellungen. Unter Einstellungen findest du auch Historie, Verlauf, Termine und Anwesenheitsverlauf.'],
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
-    aktuell: [['Zu erledigen', 'Hier stehen alle Fristen der Volontäre, die bald fällig oder überfällig sind. Mit den Knöpfen erledigst du den Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Meine Aufgaben', 'Aufgaben, die dir jemand aus dem Team zugewiesen hat. Abhaken mit einem Tipp.'], ['Demnächst', 'Nächster Übungsabend, Kursbeginne und Abwesenheiten.']],
+    aktuell: [['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Filter und Sortierung', 'Die Bereiche darunter sind Schalter (keiner aktiv = alle). Sortieren nach Dringlichkeit, Datum oder Person. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
     person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
-    anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Abenden da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Abende als Tabelle.']],
-    abend: [['Abend anlegen', 'Mit „+ Abend“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Abende als Text in die Gruppe.'],
+    anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
+    abend: [['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
-      ['QR-Code', 'Am Abend zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
-      ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich der Abend abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
+      ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
+      ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
     vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.']],
     stunden: [['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
-    aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Person sieht sie unter „Aktuell → Meine Aufgaben“.']],
+    aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Zahl am Symbol unten zeigt deine offenen Aufgaben.'], ['Bearbeiten', 'Tippe auf den Text einer Aufgabe, um sie zu ändern oder neu zu verteilen. Das Kästchen links hakt sie ab.']],
     historie: [['Historie', 'Alle Abgeschlossenen und Ausgeschiedenen, nach Jahr gefiltert. Der Filter „mit Wiederholung“ zeigt, wer WH1 oder WH2 hatte.']],
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
@@ -1314,7 +1404,7 @@
 
   function abendWerte(a, link) { return { Datum: wochentag(a.Datum) + ' ' + kurz(a.Datum), Zeit: (a.Von || '') + (a.Bis ? '–' + a.Bis : ''), Thema: a.Thema || '', Kursleiter: a.Kursleiter || '', Link: link || '…' }; }
   function einladungsText(a, link) {
-    return fuellen(vorlage(a.Datum === addTage(heute(), 1) ? 'Erinnerung Übungsabend' : 'Einladung Übungsabend'), abendWerte(a, link));
+    return fuellen(vorlage(a.Datum === addTage(heute(), 1) ? 'Erinnerung Übung' : 'Einladung Übung'), abendWerte(a, link));
   }
   function fensterZusagen(m) {
     const a = S.idx.abend[m.id];
@@ -1416,11 +1506,11 @@
     const grenze = zahl(einstellung('Export_nicht_versendet_Tage', '2')) || 2;
     D().Uebungsabende.forEach((a) => {
       const offenQr = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).length;
-      if (offenQr && !a.Abgeschlossen_am) l.push({ st: 'due', wann: 'jetzt', titel: offenQr + ' QR-Check-in' + (offenQr > 1 ? 's' : '') + ' bestätigen', sub: 'Übungsabend ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), link: ['#/abend/' + a.ID, 'Öffnen'] });
-      if (a.Datum === morgen && !a.Abgeschlossen_am) { const zs = zusageZahlen(a.ID); l.push({ st: 'due', wann: 'Morgen', titel: 'Erinnerung an die Community', sub: 'Übungsabend' + (a.Thema ? ' · ' + a.Thema : '') + ' · ' + zs.ja + ' zugesagt, ' + zs.offen + ' offen', act: ['zusagen', a.ID, 'Erinnerung schicken'] }); }
+      if (offenQr && !a.Abgeschlossen_am) l.push({ st: 'due', wann: 'jetzt', titel: offenQr + ' QR-Check-in' + (offenQr > 1 ? 's' : '') + ' bestätigen', sub: 'Übung ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), link: ['#/abend/' + a.ID, 'Öffnen'] });
+      if (a.Datum === morgen && !a.Abgeschlossen_am) { const zs = zusageZahlen(a.ID); l.push({ st: 'due', wann: 'Morgen', titel: 'Erinnerung an die Community', sub: 'Übung' + (a.Thema ? ' · ' + a.Thema : '') + ' · ' + zs.ja + ' zugesagt, ' + zs.offen + ' offen', act: ['zusagen', a.ID, 'Erinnerung schicken'] }); }
       if (a.Abgeschlossen_am && !a.Exportiert_am) {
         const tage = -(tageBis(a.Abgeschlossen_am) || 0);
-        l.push({ st: tage >= grenze ? 'due' : 'open', wann: tage >= grenze ? 'seit ' + tage + ' T.' : 'neu', titel: 'Anwesenheitsliste versenden', sub: 'Übungsabend ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), act: ['pdf-abend', a.ID, 'PDF teilen'] });
+        l.push({ st: tage >= grenze ? 'due' : 'open', wann: tage >= grenze ? 'seit ' + tage + ' T.' : 'neu', titel: 'Anwesenheitsliste versenden', sub: 'Übung ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), act: ['pdf-abend', a.ID, 'PDF teilen'] });
       }
     });
     const dieser = heute().slice(0, 7);
@@ -1442,9 +1532,9 @@
   }
   function hinweisKarte(x) {
     let knopf = '';
-    if (x.link) knopf = '<a class="knopf haupt" href="' + x.link[0] + '">' + x.link[1] + '</a>';
-    else if (x.act && kannSchreiben()) knopf = '<button class="knopf haupt" data-act="' + x.act[0] + '" data-id="' + esc(x.act[1]) + '"' + (x.act[3] ? ' data-monat="' + x.act[3] + '"' : '') + '>' + x.act[2] + '</button>';
-    return '<div class="karte"><div class="zeile oben"><span class="pill s-' + x.st + '" style="min-width:3.4rem">' + esc(x.wann) + '</span><div class="wachsen"><div class="gross" style="font-size:1.05rem">' + esc(x.titel) + '</div><div class="klein">' + esc(x.sub) + '</div></div></div>' +
+    if (x.link) knopf = '<a class="knopf haupt klein-k" href="' + x.link[0] + '">' + x.link[1] + '</a>';
+    else if (x.act && kannSchreiben()) knopf = '<button class="knopf haupt klein-k" data-act="' + x.act[0] + '" data-id="' + esc(x.act[1]) + '"' + (x.act[3] ? ' data-monat="' + x.act[3] + '"' : '') + '>' + x.act[2] + '</button>';
+    return '<div class="karte akt-karte"><div class="zeile oben"><span class="pill s-' + x.st + '">' + esc(x.wann) + '</span><div class="wachsen"><div class="fett">' + esc(x.titel) + '</div><div class="klein">' + esc(x.sub) + '</div></div></div>' +
       (knopf ? '<div class="knopfreihe">' + knopf + '</div>' : '') + '</div>';
   }
 
@@ -1458,19 +1548,19 @@
   function seiteAnwesenheit() {
     const x = anwesenheitsDaten();
     const letzte = x.ab.slice(-10);
-    let h = kopf('Anwesenheitsverlauf', 'Übungsabende', { zurueck: '#/abend', hilfe: 'anwesenheit' }) + '<main class="inhalt">';
+    let h = kopf('Anwesenheitsverlauf', 'Übungen', { zurueck: '#/abend', hilfe: 'anwesenheit' }) + '<main class="inhalt">';
     // Teilnahme pro Monat
     const monate = {};
     x.ab.forEach((a) => { const m = a.Datum.slice(0, 7); monate[m] = monate[m] || { abende: 0, tn: 0 }; monate[m].abende++; monate[m].tn += D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length; });
     const mk = Object.keys(monate).sort().slice(-6);
     if (mk.length) {
       const max = Math.max.apply(null, mk.map((m) => monate[m].tn / monate[m].abende)) || 1;
-      h += '<div class="abschnitt">Durchschnitt pro Abend</div><div class="karte"><div class="mini-diagramm" style="height:6rem" role="img" aria-label="Teilnehmende pro Abend je Monat">' + mk.map((m) => {
+      h += '<div class="abschnitt">Durchschnitt pro Übung</div><div class="karte"><div class="mini-diagramm" style="height:6rem" role="img" aria-label="Teilnehmende pro Übung je Monat">' + mk.map((m) => {
         const w = monate[m].tn / monate[m].abende;
         return '<div><span>' + (Math.round(w * 10) / 10).toLocaleString('de-AT') + '</span><i style="height:' + Math.max(4, Math.round(w / max * 100)) + '%"></i><span>' + MONATE[+m.slice(5) - 1].slice(0, 3) + '</span></div>';
       }).join('') + '</div></div>';
     }
-    h += '<div class="abschnitt">Wer war wann da' + info('Die letzten 10 Abende. ↑ ↓ vergleicht die letzten 4 Abende mit den 4 davor (ab Eintritt in die Community).') + '</div>';
+    h += '<div class="abschnitt">Wer war wann da' + info('Die letzten 10 Übungen. ↑ ↓ vergleicht die letzten 4 Übungen mit den 4 davor (ab Eintritt in die Community).') + '</div>';
     if (!letzte.length || !x.pers.length) h += '<div class="leer">Noch keine Daten.</div>';
     else {
       h += '<div class="anwtab-wrap"><table class="anwtab"><thead><tr><th>Name</th>' + letzte.map((a) => '<th><span>' + wochentag(a.Datum) + '</span>' + kurz(a.Datum) + '</th>').join('') + '<th>Quote</th></tr></thead><tbody>';
@@ -1488,7 +1578,7 @@
       });
       h += '<tr class="summe"><th>Gesamt</th>' + letzte.map((a) => '<td>' + D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length + '</td>').join('') + '<td></td></tr></tbody></table></div>';
     }
-    h += '<button class="knopf" data-act="csv-anwesenheit">Als Tabelle exportieren (alle Abende)</button>';
+    h += '<button class="knopf" data-act="csv-anwesenheit">Als Tabelle exportieren (alle Übungen)</button>';
     return h + '</main>' + leiste('abend');
   }
   async function csvAnwesenheit() {
@@ -1530,16 +1620,16 @@
     const P = S.pub, d = P.daten || {};
     const qr = P.art === 'qr';
     const a = d.abend;
-    let h = '<header class="kopf"><div class="titel"><div class="unter">RK Seiersberg · ' + (qr ? 'Check-in' : 'Übungsabend') + '</div><h1>' + (qr ? 'Einchecken' : 'Zu- oder absagen') + '</h1></div></header><main class="inhalt">';
-    const abendKarte = a ? '<div class="karte"><div class="klein" style="font-weight:700;letter-spacing:.04em">ÜBUNGSABEND</div><div class="gross">' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum) + ' · ' + a.Von + '–' + a.Bis) + '</div><div class="klein">' + esc((a.Thema || 'Übungsabend') + (a.Kursleiter ? ' · Leitung: ' + a.Kursleiter : '')) + '</div></div>' : '';
+    let h = '<header class="kopf"><div class="titel"><div class="unter">RK Seiersberg · ' + (qr ? 'Check-in' : 'Übung') + '</div><h1>' + (qr ? 'Einchecken' : 'Zu- oder absagen') + '</h1></div></header><main class="inhalt">';
+    const abendKarte = a ? '<div class="karte"><div class="klein" style="font-weight:700;letter-spacing:.04em">ÜBUNG</div><div class="gross">' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum) + ' · ' + a.Von + '–' + a.Bis) + '</div><div class="klein">' + esc((a.Thema || 'Übung') + (a.Kursleiter ? ' · Leitung: ' + a.Kursleiter : '')) + '</div></div>' : '';
     if (P.status === 'laden') return h + '<div class="leer">Wird geladen …</div></main>';
     if (P.status === 'fehler') {
       const t = {
-        ungueltig: ['Link ungültig', 'Dieser Link gehört zu keinem Übungsabend. Bitte den aktuellen Link aus der Gruppe verwenden.'],
+        ungueltig: ['Link ungültig', 'Dieser Link gehört zu keiner Übung. Bitte den aktuellen Link aus der Gruppe verwenden.'],
         abgelaufen: qr ? ['Check-in geschlossen', 'Der QR-Code galt bis ' + (d.gueltigBis || '') + ' Uhr. Bitte direkt beim Übungsleiter melden.'] :
-          ['Anmeldung geschlossen', 'Der Übungsabend hat um ' + (a ? a.Von : '') + ' begonnen. Zu- und Absagen waren bis ' + (d.gueltigBis || '') + ' Uhr möglich. Du bist trotzdem da? Bitte direkt beim Übungsleiter melden oder per QR-Code einchecken.'],
+          ['Anmeldung geschlossen', 'Die Übung hat um ' + (a ? a.Von : '') + ' begonnen. Zu- und Absagen waren bis ' + (d.gueltigBis || '') + ' Uhr möglich. Du bist trotzdem da? Bitte direkt beim Übungsleiter melden oder per QR-Code einchecken.'],
         zu_frueh: ['Noch zu früh', 'Der Check-in öffnet eine Stunde vor Beginn' + (a ? ' (' + zeitPlus(a.Von, -60) + ' Uhr)' : '') + '.'],
-        abgeschlossen: ['Abend abgeschlossen', 'Die Anwesenheitsliste ist schon abgeschlossen. Bitte direkt beim Übungsleiter melden.'],
+        abgeschlossen: ['Übung abgeschlossen', 'Die Anwesenheitsliste ist schon abgeschlossen. Bitte direkt beim Übungsleiter melden.'],
         netz: ['Keine Verbindung', 'Bitte Internet prüfen und erneut versuchen.'],
       }[P.fehler] || ['Das hat nicht geklappt', P.fehler];
       return h + abendKarte + '<div class="karte gelb"><div class="gross">' + esc(t[0]) + '</div><div>' + esc(t[1]) + '</div></div>' +
@@ -1558,10 +1648,10 @@
         h += '<div class="klein">Schritt 2 von 2</div><div class="gross">Hallo ' + esc(x ? x.label : '') + '</div>' +
           '<div class="zeile"><span class="wachsen fett">Bitte hier unterschreiben</span><button class="knopf klein-k" data-act="sig-loeschen">Löschen</button></div>' +
           '<div class="unterschrift-feld"><canvas id="sig" width="700" height="300" aria-label="Unterschriftsfeld"></canvas><span id="sig-hinweis">Mit dem Finger unterschreiben</span></div>' +
-          '<div class="klein">Ich bestätige, dass ich heute beim Übungsabend anwesend bin. Die Unterschrift landet nur auf der Anwesenheitsliste dieses Abends.</div>' +
+          '<div class="klein">Ich bestätige, dass ich heute bei der Übung anwesend bin. Die Unterschrift landet nur auf der Anwesenheitsliste dieser Übung.</div>' +
           '<button class="knopf haupt breit" id="sig-ok" data-act="pub-checkin" disabled>Absenden</button><button class="knopf breit" data-act="pub-zurueck">Anderen Namen wählen</button>';
       } else {
-        h += '<div class="karte gruen" style="align-items:center;text-align:center;padding:1.5rem"><span class="kreis an" style="width:3.5rem;height:3.5rem;font-size:1.8rem">✓</span><div class="gross">Danke, ' + esc(P.vorname || '') + '!</div><div>Du bist für den Übungsabend am ' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum)) + ' eingecheckt.</div></div>' +
+        h += '<div class="karte gruen" style="align-items:center;text-align:center;padding:1.5rem"><span class="kreis an" style="width:3.5rem;height:3.5rem;font-size:1.8rem">✓</span><div class="gross">Danke, ' + esc(P.vorname || '') + '!</div><div>Du bist für die Übung am ' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum)) + ' eingecheckt.</div></div>' +
           '<div class="karte"><div>✓ Name und Unterschrift gesendet</div><div>' + esc(a.Kursleiter || 'Der Übungsleiter') + ' bestätigt deine Anwesenheit</div></div><div class="klein">Du kannst diese Seite jetzt schließen. Falschen Namen gewählt? Bitte kurz beim Übungsleiter melden.</div>';
       }
       return h + '</main>';
@@ -1571,8 +1661,8 @@
       const ja = P.antwort === 'ja';
       return h + '<div class="karte ' + (ja ? 'gruen' : '') + '" style="align-items:center;text-align:center;padding:1.5rem"><span class="kreis ' + (ja ? 'an' : '') + '" style="width:3.5rem;height:3.5rem;font-size:1.8rem">' + (ja ? '✓' : '✕') + '</span><div class="gross">Danke, ' + esc(P.vorname || '') + '!</div>' +
         '<div>' + (ja ? 'Du hast für ' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum)) + ' um ' + esc(a.Von) + ' zugesagt. Bis dann!' : 'Du hast für ' + esc(wochentag(a.Datum) + ' ' + kurz(a.Datum)) + ' abgesagt. Vielleicht beim nächsten Mal!') + '</div></div>' +
-        (ja ? '<div class="klein">Am Abend checkst du wie gewohnt per QR-Code ein und unterschreibst.</div>' : '') +
-        '<button class="knopf breit" data-act="pub-aendern">Antwort ändern</button><div class="klein">Du kannst diese Seite jetzt schließen. Änderungen sind bis ' + esc(d.gueltigBis) + ' Uhr am Abend möglich.</div></main>';
+        (ja ? '<div class="klein">Bei der Übung checkst du wie gewohnt per QR-Code ein und unterschreibst.</div>' : '') +
+        '<button class="knopf breit" data-act="pub-aendern">Antwort ändern</button><div class="klein">Du kannst diese Seite jetzt schließen. Änderungen sind bis ' + esc(d.gueltigBis) + ' Uhr am Tag der Übung möglich.</div></main>';
     }
     h += abendKarte;
     const x = P.personId ? pubPerson(P.personId) : null;
@@ -1602,6 +1692,11 @@
   }
 
   const AKTION = {
+    zurueck: (el, e) => {
+      e.preventDefault();
+      if (navStapel.length > 1) history.back();
+      else location.hash = el.getAttribute('href');
+    },
     abgleich: () => { if (!navigator.onLine) toast('Kein Internet. Änderungen bleiben am Handy gespeichert.'); abgleich(); },
     hilfe: (el) => { S.modal = { typ: 'hilfe', bereich: el.dataset.bereich || 'allgemein' }; render(); },
     hint: (el) => { S.modal = { typ: 'hint', text: el.dataset.text }; render(); },
@@ -1619,17 +1714,21 @@
     ausscheiden: (el) => { S.modal = { typ: 'ausscheiden', id: el.dataset.id }; render(); },
     anf: (el) => { anfUmschalten(el.dataset.id, el.dataset.aid); render(); },
     angemeldet: (el) => zutSetzen(el.dataset.zid, 'angemeldet'),
-    zuteilen: (el) => { S.modal = { typ: 'zuteilen', id: el.dataset.id, art: el.dataset.art }; render(); },
+    zuteilen: (el) => { S.modal = { typ: 'zuteilen', id: el.dataset.id, art: el.dataset.art, ersetzen: !!el.dataset.ersetzen }; render(); },
     ergebnis: (el) => { S.modal = { typ: 'ergebnis', zid: el.dataset.zid }; render(); },
     'ergebnis-setzen': (el) => zutSetzen(el.dataset.zid, el.dataset.e),
     'zut-status': (el) => zutSetzen(el.dataset.zid, el.dataset.s),
     'zut-bearbeiten': (el) => { S.modal = { typ: 'ergebnis', zid: el.dataset.zid, voll: true }; render(); },
     erinnern: (el) => { S.modal = { typ: 'erinnern', id: el.dataset.id }; render(); },
     'erinnern-punkt': (el) => {
-      const p = person(el.dataset.id);
-      const offen = punkte(p).filter((x) => x.st !== 'ok' && x.st !== 'reg');
-      const ta = document.getElementById('erinnern-text');
-      if (ta) ta.value = nachricht(p, offen[+el.dataset.i]);
+      const i = +el.dataset.i, a2 = S.modal.ausw || [];
+      S.modal.ausw = a2.indexOf(i) >= 0 ? a2.filter((x) => x !== i) : a2.concat([i]);
+      S.modal.text = undefined; render();
+    },
+    'erinnern-alle': () => {
+      const p = person(S.modal.id); const n = punkte(p).filter((x) => x.st !== 'ok' && x.st !== 'reg').length;
+      S.modal.ausw = (S.modal.ausw || []).length === n ? [] : Array.from({ length: n }, (_, i) => i);
+      S.modal.text = undefined; render();
     },
     'senden-wa': (el) => { const p = person(el.dataset.id); const t = document.getElementById('erinnern-text').value; const l = waLink(p, t); if (l) window.open(l, '_blank'); else toast('Keine Telefonnummer hinterlegt.'); },
     'senden-sms': (el) => { const p = person(el.dataset.id); const t = document.getElementById('erinnern-text').value; const l = smsLink(p, t); if (l) location.href = l; else toast('Keine Telefonnummer hinterlegt.'); },
@@ -1673,9 +1772,13 @@
     'aufgabe-erledigt': (el) => {
       const a = D().Aufgaben.find((x) => x.ID === el.dataset.id);
       if (!a) return;
-      aendern('Aufgaben', a.Erledigt_am ? { ID: a.ID, Erledigt_am: '', Erledigt_von: '' } : { ID: a.ID, Erledigt_am: heute(), Erledigt_von: S.auth.ich.Name });
+      const war = a.Erledigt_am;
+      aendern('Aufgaben', war ? { ID: a.ID, Erledigt_am: '', Erledigt_von: '' } : { ID: a.ID, Erledigt_am: heute(), Erledigt_von: S.auth.ich.Name });
+      if (el.dataset.zu) S.modal = null;
       render();
+      if (!war) toast('Erledigt.', 'Rückgängig', () => { aendern('Aufgaben', { ID: a.ID, Erledigt_am: '', Erledigt_von: '' }); render(); });
     },
+    'aufgabe-bearbeiten': (el) => { S.modal = { typ: 'aufgabe', id: el.dataset.id }; render(); },
     'aufg-tab': (el) => { S.aufgabenTab = el.dataset.t; render(); },
     'hist-jahr': (el) => { S.histJahr = el.dataset.j; render(); },
     'hist-wh': () => { S.histWh = !S.histWh; render(); },
@@ -1685,6 +1788,11 @@
       aendern(el.dataset.blatt, row); toast('Zurückgesetzt.'); render();
     },
     'termin-neu': () => { S.modal = { typ: 'termin' }; render(); },
+    'akt-zeit': (el) => { const E = aktEinstellung(); E.zeit = E.zeit === el.dataset.z ? '' : el.dataset.z; speichere('volo.akt', E); S.aktAlle = false; render(); },
+    'akt-kat': (el) => { const E = aktEinstellung(); E.kat[el.dataset.k] = !E.kat[el.dataset.k]; speichere('volo.akt', E); S.aktAlle = false; render(); },
+    'akt-sort': (el) => { const E = aktEinstellung(); E.sort = el.dataset.s; speichere('volo.akt', E); render(); },
+    'akt-reset': () => { S.akt = { zeit: '', kat: {}, sort: aktEinstellung().sort }; speichere('volo.akt', S.akt); render(); },
+    'akt-alle': () => { S.aktAlle = !S.aktAlle; render(); },
     'termine-alle': () => { S.termineAlle = !S.termineAlle; render(); },
     'vorlage-bearbeiten': (el) => { S.modal = { typ: 'vorlage', anlass: el.dataset.anlass }; render(); },
     'vorlage-standard': () => { const st = VORLAGEN_STANDARD.find((x) => x[1] === S.modal.anlass); const ta = document.querySelector('form[data-form="vorlage"] textarea'); if (ta && st) ta.value = st[2]; },
@@ -1705,15 +1813,15 @@
     },
     kopieren: (el) => { try { navigator.clipboard.writeText(el.dataset.text); toast('Link kopiert.'); } catch (e) { toast('Kopieren nicht möglich.'); } },
     'fehler-leeren': () => { S.fehlerOps = []; speichere(LS.fehler, []); render(); },
-    plan: (el) => { const p = person(el.dataset.id); S.modal = { typ: 'erinnern', id: p.ID, text: planText(p), titel: 'Plan an ' + p.Vorname }; render(); },
+    plan: (el) => { const p = person(el.dataset.id); S.modal = { typ: 'erinnern', id: p.ID, text: planText(p), titel: 'Plan an ' + p.Vorname, anlass: 'Ausbildungsplan' }; render(); },
     themenplan: () => {
       const ab = D().Uebungsabende.filter((a) => a.Datum >= heute()).sort((a, b) => a.Datum.localeCompare(b.Datum)).slice(0, 10);
-      const text = ab.length ? 'Übungsabende der nächsten Wochen:\n\n' + ab.map((a) => '• ' + abendText(a) + (a.Thema ? '\n   ' + a.Thema : '')).join('\n') + '\n\nZu- und Absagen jeweils über den Link in der Einladung.' : 'Noch keine Übungsabende geplant.';
+      const text = ab.length ? 'Übungen der nächsten Wochen:\n\n' + ab.map((a) => '• ' + abendText(a) + (a.Thema ? '\n   ' + a.Thema : '')).join('\n') + '\n\nZu- und Absagen jeweils über den Link in der Einladung.' : 'Noch keine Übungen geplant.';
       S.modal = { typ: 'teilen', titel: 'Themenplan teilen', text: text }; render();
     },
     zusagen: (el) => { S.modal = { typ: 'zusagen', id: el.dataset.id }; render(); linkInsFenster('zusagen', el.dataset.id, 'zusage'); },
     qr: (el) => { S.modal = { typ: 'qr', id: el.dataset.id }; render(); linkInsFenster('qr', el.dataset.id, 'qr'); },
-    'link-teilen': (el) => textTeilen('Check-in Übungsabend: ' + el.dataset.link),
+    'link-teilen': (el) => textTeilen('Check-in Übung: ' + el.dataset.link),
     'teilen-wa': () => { const t = document.getElementById('teilen-text').value; window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); },
     'teilen-system': () => textTeilen(document.getElementById('teilen-text').value),
     bestaetigen: (el) => { aendern('Anwesenheiten', { ID: el.dataset.wid, Bestaetigt_von: S.auth.ich.Name }); render(); },
@@ -1799,7 +1907,13 @@
       const p = person(S.modal.id), art = S.modal.art, t = termin(tid);
       const stand = terminStand(p, art);
       if (t.Anmeldeschluss && t.Anmeldeschluss < heute() && !f.get('nachmeldung')) { toast('Anmeldeschluss vorbei. Nur als Ausnahme mit „Nachmeldung“.'); return false; }
-      if (stand.zut) aendern('Zuteilungen', { ID: stand.zut.ID, Ergebnis: termin(stand.zut.Termin_ID).Beginn < heute() ? 'verpasst' : 'verschoben' });
+      const alt = f.get('alt');
+      if (stand.zut && alt === 'ersetzen') {
+        aendern('Zuteilungen', { ID: stand.zut.ID, Termin_ID: tid, Ergebnis: 'offen', Nachmeldung: f.get('nachmeldung') ? 'ja' : 'nein' });
+        toast(art + ': Termin ersetzt.');
+        return;
+      }
+      if (stand.zut) aendern('Zuteilungen', { ID: stand.zut.ID, Ergebnis: alt || (termin(stand.zut.Termin_ID).Beginn < heute() ? 'verpasst' : 'verschoben') });
       const nb = art === 'Prüfung' ? zutFuer(p.ID, 'Prüfung').filter((z) => z.Ergebnis === 'nicht bestanden').length : 0;
       if (nb >= 3) { toast('Höchstens 3 Antritte.'); return false; }
       aendern('Zuteilungen', { ID: uid('Z'), Person_ID: p.ID, Termin_ID: tid, Antritt: String(nb + 1), Ergebnis: 'offen', Nachmeldung: f.get('nachmeldung') ? 'ja' : 'nein' });
@@ -1824,8 +1938,16 @@
       toast('Gespeichert.');
     },
     aufgabe: (f) => {
-      aendern('Aufgaben', { ID: uid('AU'), Titel: String(f.get('Titel')).trim(), Beschreibung: String(f.get('Beschreibung') || '').trim(), Von_Nutzer: S.auth.ich.ID, An_Nutzer: f.get('An_Nutzer') || S.auth.ich.ID, Faellig_am: f.get('Faellig_am') || '', Abend_ID: f.get('Abend_ID') || '' });
-      toast('Aufgabe zugewiesen.');
+      const row = { Titel: String(f.get('Titel')).trim(), Beschreibung: String(f.get('Beschreibung') || '').trim(), An_Nutzer: f.get('An_Nutzer') || S.auth.ich.ID, Faellig_am: f.get('Faellig_am') || '', Abend_ID: f.get('Abend_ID') || '' };
+      if (S.modal.id) {
+        const alt = D().Aufgaben.find((x) => x.ID === S.modal.id);
+        Object.keys(row).forEach((k) => { if (String(alt[k] || '') === String(row[k])) delete row[k]; });
+        if (!Object.keys(row).length) return;
+        row.ID = S.modal.id; aendern('Aufgaben', row); toast('Aufgabe geändert.');
+      } else {
+        row.ID = uid('AU'); row.Von_Nutzer = S.auth.ich.ID; aendern('Aufgaben', row);
+        toast(row.An_Nutzer === S.auth.ich.ID ? 'Aufgabe angelegt.' : 'Aufgabe an ' + nutzerName(row.An_Nutzer) + ' vergeben.');
+      }
     },
     termin: (f) => {
       const id = S.modal.id;
@@ -1888,6 +2010,8 @@
       e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 3); S.pub.ziffern = e.target.value;
     } else if (e.target.id === 'pub-kommentar') {
       S.pub.kommentar = e.target.value;
+    } else if (e.target.id === 'erinnern-text' && S.modal) {
+      S.modal.text = e.target.value;
     } else if (e.target.id === 'teilen-text' && S.modal) {
       S.modal.text = e.target.value;
     } else if (e.target.hasAttribute && e.target.hasAttribute('data-calc')) {
@@ -1899,6 +2023,8 @@
   // Scrollposition je Seite merken: Zurück zur Liste landet wieder an derselben Stelle
   const scrollStand = {};
   let aktHash = location.hash;
+  // Eigener Verlauf: „Zurück“ führt immer dorthin, wo man vorher war
+  const navStapel = [location.hash];
   window.addEventListener('scroll', () => { if (!S.modal && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, { passive: true });
   document.addEventListener('click', (e) => { const l = e.target.closest && e.target.closest('a[href^="#/"]'); if (l && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, true);
   window.addEventListener('hashchange', () => {
@@ -1906,6 +2032,9 @@
     if (pb) { S.pub = pb; S.modal = null; pubLaden(); return; }
     if (S.pub) { S.pub = null; }
     aktHash = location.hash;
+    if (navStapel.length > 1 && navStapel[navStapel.length - 2] === location.hash) navStapel.pop();
+    else if (navStapel[navStapel.length - 1] !== location.hash) navStapel.push(location.hash);
+    if (navStapel.length > 50) navStapel.splice(0, navStapel.length - 50);
     S.modal = null; render();
     const detail = /^#\/(person|abend)\/./.test(location.hash);
     window.scrollTo(0, detail ? 0 : (scrollStand[location.hash] || 0));
@@ -1921,6 +2050,7 @@
     el.addEventListener('pointerleave', weg, { once: true });
     setTimeout(() => el.classList.remove('gedrueckt'), 700);
   }, { passive: true });
+  $app.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.merk) speichere(d.dataset.merk, d.open); }, true);
   window.addEventListener('online', () => { S.online = true; abgleich(); });
   window.addEventListener('offline', () => { S.online = false; render(); });
   let versteckt = 0;
@@ -1950,7 +2080,7 @@
     else render();
     if (S.auth && S.entsperrt && !S.pub) { abgleich(); neuInVersion(); }
     setInterval(() => { if (S.auth && S.entsperrt && !document.hidden && !S.pub) abgleich(); }, 60000);
-    // Während eines Übungsabends öfter abgleichen, damit QR-Check-ins rasch auftauchen
+    // Während eines Übungs öfter abgleichen, damit QR-Check-ins rasch auftauchen
     setInterval(() => {
       if (!S.auth || !S.entsperrt || document.hidden || S.pub || S.modal) return;
       const r = route();
