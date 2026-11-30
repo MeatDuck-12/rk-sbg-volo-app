@@ -8,8 +8,12 @@
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
     { v: '0.6.2', datum: '2026-11-30', punkte: [
-      'Nutzerkonten lassen sich jetzt auch löschen, nicht nur sperren.',
-      'Neues App-Symbol im Stil der Volo-Doks-App: Kreuz mit Volo-Abzeichen.',
+      'Nutzerkonten lassen sich jetzt auch löschen, nicht nur sperren, und die Rolle nachträglich ändern.',
+      'Neue Rolle „Hospitant“ für neue Team-Kollegen: sieht alles und schaut mit, ändert nichts.',
+      'Einladung mit Installationsanleitung für iPhone und Android; der Code lässt sich auch direkt in der App eingeben.',
+      'Die Zahl bei „Aktuell“ in der unteren Leiste wird wieder vollständig angezeigt.',
+      'Neues App-Symbol: gleiches Logo wie die Volo-Doks-App, mit Personen statt Dokument.',
+      'Aufgaben löschen ohne Rückfrage, dafür mit „Rückgängig“.',
       'Einheitlicher Stil: Bearbeiten durch Antippen der Zeile (Stift als Hinweis), Rückfragen im App-Fenster, Löschen immer in roter Schrift und mit „Rückgängig“, Filter überall als Auswahllisten.',
       'Getestet mit absichtlicher Fehlbedienung: Eingaben bleiben bei Hinweisen erhalten, Doppeltipp löst nichts darunter aus, schmale Handys mit großer Schrift laufen nicht mehr über.',
       'Meldungen einheitlich und gut lesbar: Bestätigungen hell, Hinweise gelb, mit „Rückgängig“ hell mit Knopf.',
@@ -211,7 +215,16 @@
     S.idx = idx;
   }
 
-  function kannSchreiben() { return S.auth && S.auth.ich.Rolle !== 'Ortsstellenleitung'; }
+  // Rollen: wer darf was. „Nur ansehen“-Rollen sehen alles, ändern aber nichts.
+  const ROLLEN = [
+    ['Admin', 'Alles, auch Nutzerkonten verwalten'],
+    ['Übungsleiter', 'Alles eintragen und ändern'],
+    ['Hospitant', 'Neu im Team: sieht alles und schaut mit, ändert nichts'],
+    ['Ortsstellenleitung', 'Überblick: sieht alles, ändert nichts'],
+  ];
+  const NUR_LESEN = ['Ortsstellenleitung', 'Hospitant'];
+  function rollenText(r) { const x = ROLLEN.find((y) => y[0] === r); return x ? x[1] : ''; }
+  function kannSchreiben() { return S.auth && NUR_LESEN.indexOf(S.auth.ich.Rolle) < 0; }
   function istAdmin() { return S.auth && S.auth.ich.Rolle === 'Admin'; }
 
   function aendern(blatt, row, typ) {
@@ -340,7 +353,7 @@
   function nutzerName(id) { const n = S.idx.nutzer[id]; return n ? n.Name : id; }
   function name(p) { return (p.Vorname || '') + ' ' + (p.Nachname || ''); }
   function aktivePersonen() { return D().Personen.filter((p) => p.Status === 'Interessent' || p.Status === 'In Ausbildung'); }
-  function aktiveNutzer() { return D().Nutzer.filter((n) => n.Aktiv !== 'nein' && n.Aktiv !== 'geloescht' && n.Rolle !== 'Ortsstellenleitung'); }
+  function aktiveNutzer() { return D().Nutzer.filter((n) => n.Aktiv !== 'nein' && n.Aktiv !== 'geloescht' && NUR_LESEN.indexOf(n.Rolle) < 0); }
   function einstellung(k, std) { const e = D().Einstellungen.find((x) => x.Schluessel === k); return e && e.Wert !== '' ? String(e.Wert) : std; }
   function anfFuer(status) {
     return D().Anforderungen.filter((a) => a.Aktiv !== 'nein' && a.Gilt_fuer_Status === status)
@@ -572,7 +585,7 @@
   function leiste(aktiv) {
     const n = aufgabenAktuell().length + abendHinweise().length;
     const na = meineAufgaben().length;
-    const eintrag = (r, ic, label, badge) => '<a href="#/' + r + '" class="' + (aktiv === r ? 'an' : '') + '"' + (aktiv === r ? ' aria-current="page"' : '') + '><span class="sym">' + ic + (badge ? '<span class="badge">' + badge + '</span>' : '') + '</span>' + label + '</a>';
+    const eintrag = (r, ic, label, badge) => '<a href="#/' + r + '" class="' + (aktiv === r ? 'an' : '') + '"' + (aktiv === r ? ' aria-current="page"' : '') + '><span class="sym">' + ic + (badge ? '<span class="badge">' + badge + '</span>' : '') + '</span><span class="l-text">' + label + '</span></a>';
     return '<nav class="leiste" aria-label="Hauptnavigation">' +
       eintrag('aktuell', ICON.haus, 'Aktuell', n || '') + eintrag('volontaere', ICON.leute, 'Volontäre') +
       eintrag('abend', ICON.kalender, 'Übung') + eintrag('stunden', ICON.uhr, 'Stunden') + eintrag('aufgaben', ICON.haken, 'Aufgaben', na || '') + eintrag('mehr', ICON.zahnrad, 'Einstellungen') + '</nav>';
@@ -636,9 +649,16 @@
   // ── Anmeldung ───────────────────────────────────────────────
   function logo() { return '<div class="logo" aria-hidden="true"><svg width="36" height="36" viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="16" fill="#fff"/><rect x="2" y="7" width="16" height="6" fill="#fff"/></svg></div>'; }
   function seiteOhneEinladung() {
-    return '<div class="anmelden">' + logo() + '<h1>Volo-App RK Seiersberg</h1><p>Diese App ist nur für eingeladene Übungsleiter.<br>Bitte öffne den Einladungslink, den du vom Admin bekommen hast.</p></div>';
+    return '<div class="anmelden">' + logo() + '<h1>Volo-App RK Seiersberg</h1><p>Diese App ist nur für eingeladene Team-Mitglieder.<br>Öffne den Einladungslink oder gib hier den Code aus der Einladung ein.</p>' +
+      '<form data-form="code" style="display:flex;flex-direction:column;gap:0.6rem;width:100%;max-width:18rem"><input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Code aus der Einladung" aria-label="Einladungscode" style="min-height:3rem;border:1.5px solid #C4C4C4;border-radius:0.75rem;padding:0 0.9rem;font-size:1.15rem;text-align:center;letter-spacing:0.08em"><button class="knopf haupt breit" type="submit">Weiter</button></form></div>';
   }
   function seiteEinladung() {
+    if (istIos() && !istInstalliert() && !S.iosWeiter && !S.pinErst) {
+      return '<div class="anmelden">' + logo() + '<h1>Zuerst installieren</h1><p style="text-align:left">Am iPhone bitte zuerst die App installieren, sonst bist du nach dem Installieren wieder abgemeldet:</p>' +
+        '<ol style="text-align:left;margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:0.4rem"><li>Unten auf <b>Teilen</b> tippen (Quadrat mit Pfeil)</li><li><b>„Zum Home-Bildschirm“</b> → <b>„Hinzufügen“</b></li><li>Die App über das neue Symbol öffnen</li><li>Diesen Code eingeben:</li></ol>' +
+        '<div style="font-size:1.6rem;font-weight:800;letter-spacing:0.12em;background:var(--grund);border-radius:0.75rem;padding:0.5rem 1rem">' + esc(S.einladung) + '</div>' +
+        '<button class="dezent" data-act="ios-weiter">Ohne Installieren im Browser weiter</button></div>';
+    }
     const zweiter = !!S.pinErst;
     return '<div class="anmelden">' + logo() + '<h1>Willkommen!</h1>' +
       '<p>' + (zweiter ? 'Bitte PIN zur Bestätigung noch einmal eingeben.' : 'Lege eine 4-stellige PIN fest. Damit öffnest du die App auf diesem Handy.') + '</p>' + pinFeld() + '</div>';
@@ -1268,16 +1288,26 @@
   function bausteine(platz) {
     return '<div class="feld">Textbausteine einfügen<div class="auswahl">' + platz.map((k) => '<button type="button" class="chip baustein" data-act="baustein" data-k="' + k + '">+ ' + esc(PLATZ_TEXT[k] || k) + '</button>').join('') + '</div><span class="klein">Antippen fügt den Baustein an der Cursor-Stelle ein. Beim Senden wird er durch den echten Wert ersetzt.</span></div>';
   }
+  function einladungNachricht(L) {
+    const code = (L.link.match(/einladung=([a-z0-9]+)/i) || [])[1] || '';
+    return 'Hallo ' + L.name + '! Hier ist deine Einladung zur Volo-App der RK-Ortsstelle Seiersberg (gilt 48 Stunden, nur einmal verwendbar).\n\n' +
+      'iPhone (Safari):\n1. Link öffnen: ' + L.link + '\n2. Unten auf Teilen tippen (Quadrat mit Pfeil) → „Zum Home-Bildschirm“ → „Hinzufügen“.\n3. Die App über das neue Symbol am Startbildschirm öffnen und den Code ' + code + ' eingeben.\n4. Eine 4-stellige PIN festlegen – fertig.\n\n' +
+      'Android (Chrome):\n1. Link öffnen: ' + L.link + '\n2. Eine 4-stellige PIN festlegen.\n3. Menü ⋮ oben rechts → „App installieren“ (oder „Zum Startbildschirm hinzufügen“).\n\n' +
+      'Ab dann die App immer über das Symbol am Startbildschirm öffnen. Bei Fragen einfach melden!';
+  }
   function seiteNutzer() {
     if (!istAdmin()) return kopf('Nutzer', '', { zurueck: '#/mehr' }) + '<main class="inhalt"><div class="leer">Nur für den Admin.</div></main>';
     let h = kopf('Nutzerkonten', '', { zurueck: '#/mehr', hilfe: 'nutzer' }) + '<main class="inhalt">';
     if (S.einladungLink) {
-      h += '<div class="karte gelb"><div class="fett">Einladung für ' + esc(S.einladungLink.name) + '</div><div class="klein">Gültig bis ' + esc(zeitstempel(S.einladungLink.bis)) + ', nur einmal verwendbar.</div><div style="word-break:break-all;font-size:0.9rem">' + esc(S.einladungLink.link) + '</div>' +
-        '<div class="knopfreihe"><a class="knopf haupt" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Deine Einladung zur Volo-App RK Seiersberg (48 h gültig): ' + S.einladungLink.link) + '">Per WhatsApp schicken</a><button class="knopf" data-act="kopieren" data-text="' + esc(S.einladungLink.link) + '">Kopieren</button></div></div>';
+      const L = S.einladungLink, code = (L.link.match(/einladung=([a-z0-9]+)/i) || [])[1] || '';
+      h += '<div class="karte gelb"><div class="fett">Einladung für ' + esc(L.name) + '</div><div class="klein">Gültig bis ' + esc(zeitstempel(L.bis)) + ', nur einmal verwendbar. Code: <b>' + esc(code) + '</b></div><div style="word-break:break-all;font-size:0.9rem">' + esc(L.link) + '</div>' +
+        '<details class="aufklapp"><summary class="klein fett">Nachricht mit Installationsanleitung ansehen</summary><div class="klein" style="white-space:pre-wrap;color:#3D3D3D;margin-top:0.4rem">' + esc(einladungNachricht(L)) + '</div></details>' +
+        '<div class="knopfreihe"><a class="knopf haupt" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(einladungNachricht(L)) + '">Per WhatsApp schicken</a><button class="knopf" data-act="kopieren" data-text="' + esc(einladungNachricht(L)) + '">Kopieren</button></div></div>';
     }
     D().Nutzer.filter((n) => n.Aktiv !== 'geloescht').forEach((n) => {
-      h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(n.Name) + '</div><div class="klein">' + esc(n.Rolle) + (n.Aktiv === 'nein' ? ' · gesperrt' : '') + '</div></div></div>' +
+      h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(n.Name) + '</div><div class="klein">' + esc(n.Rolle) + (n.Aktiv === 'nein' ? ' · gesperrt' : '') + (rollenText(n.Rolle) ? '<br>' + esc(rollenText(n.Rolle)) : '') + '</div></div></div>' +
         '<div class="knopfreihe"><button class="knopf" data-act="einladen" data-id="' + n.ID + '">' + (n.Aktiv === 'nein' ? 'Neu einladen' : 'Gerät hinzufügen') + '</button>' +
+        (n.ID !== S.auth.ich.ID ? '<button class="knopf" data-act="nutzer-rolle" data-id="' + n.ID + '">Rolle ändern</button>' : '') +
         (n.ID !== S.auth.ich.ID && n.Aktiv !== 'nein' ? '<button class="knopf" data-act="sperren" data-id="' + n.ID + '">Sperren</button>' : '') +
         '</div>' + (n.ID !== S.auth.ich.ID ? '<button class="dezent loeschen-link" type="button" data-act="nutzer-loeschen" data-id="' + n.ID + '">Nutzer löschen</button>' : '') + '</div>';
     });
@@ -1663,7 +1693,7 @@
       ['Nachrichtenvorlagen', 'Alle Texte für Erinnerungen, Einladungen und den Ausbildungsplan anpassen. {Vorname} usw. werden beim Senden ersetzt.'],
       ['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit Anmeldeschluss. Antippen = bearbeiten, vergangene Termine über den Link unten einblenden.'],
       ['Verlauf', 'Jede Änderung mit Zeit und Person, Feldänderungen lassen sich zurücksetzen.'],
-      ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin, Übungsleiter, Ortsstellenleitung (nur lesen).'],
+      ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin, Übungsleiter, Hospitant und Ortsstellenleitung (beide nur ansehen). „Rolle ändern“ weist eine andere Rolle zu.'],
       ['Dokumente / Anleitungen', 'Leitfaden und Anleitungen für Volontäre: antippen zeigt das PDF direkt in der App (mit + und − zoomen), „Senden“ gibt es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys.'],
       ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
       ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.']]],
@@ -1779,6 +1809,10 @@
   }
   function auswahlFeld(label, name, optionen, wert, extra) {
     return '<label class="feld">' + esc(label) + '<select name="' + name + '" ' + (extra || '') + '>' + optionen.map((o) => { const v = Array.isArray(o) ? o[0] : o, t = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (String(v) === String(wert) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>';
+  }
+  function rolleWahl(aktuell) {
+    return '<div class="feld">Rolle<div style="display:flex;flex-direction:column;gap:0.45rem">' + ROLLEN.map((r) =>
+      '<label class="karte" style="flex-direction:row;align-items:center;gap:0.65rem;padding:0.65rem 0.8rem;cursor:pointer"><input type="radio" name="rolle" value="' + esc(r[0]) + '"' + (r[0] === aktuell ? ' checked' : '') + ' style="width:1.3rem;height:1.3rem;accent-color:#C8001A;flex:none"><span class="wachsen"><span class="fett" style="display:block">' + esc(r[0]) + '</span><span class="klein">' + esc(r[1]) + '</span></span></label>').join('') + '</div></div>';
   }
   function fensterHtml() {
     const m = S.modal;
@@ -1954,8 +1988,13 @@
       case 'teilen': return fenster(m.titel, '<label class="feld">Text<textarea id="teilen-text" style="min-height:10rem">' + esc(m.text) + '</textarea></label><div class="knopfreihe"><button class="knopf haupt" data-act="teilen-wa">WhatsApp</button><button class="knopf" data-act="teilen-system">Teilen …</button></div>');
       case 'versendet': return fenster('Versendet?', '<p style="margin:0">Wurde „' + esc(m.titel) + '“ versendet? Dann vermerke ich das, damit keine Erinnerung mehr kommt.</p><div class="knopfreihe"><button class="knopf haupt" data-act="versendet-ja">Ja, versendet</button><button class="knopf" data-act="fenster-zu">Noch nicht</button></div>');
       case 'jetzt-pdf': return fenster('Übung abgeschlossen', '<p style="margin:0">Soll die Anwesenheitsliste gleich als PDF verschickt werden?</p><div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + esc(m.id) + '">PDF teilen</button><button class="knopf" data-act="fenster-zu">Später</button></div>');
+      case 'nutzer-rolle': {
+        const n = S.idx.nutzer[m.id];
+        return fenster('Rolle ändern', '<p style="margin:0">' + esc(n.Name) + ' ist derzeit <b>' + esc(n.Rolle) + '</b>.</p><form data-form="nutzer-rolle" style="display:flex;flex-direction:column;gap:0.75rem">' + rolleWahl(n.Rolle) +
+          '<div class="klein">Gilt sofort auf allen Geräten dieser Person (beim nächsten Abgleich).</div><button class="knopf haupt breit" type="submit">Speichern</button></form>');
+      }
       case 'nutzer-neu': {
-        return fenster('Neuer Nutzer', '<form data-form="nutzer-neu" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Name', 'name', '', 'text', 'required') + auswahlFeld('Rolle', 'rolle', ['Übungsleiter', 'Ortsstellenleitung', 'Admin'], 'Übungsleiter') + '<button class="knopf haupt breit" type="submit">Einladung erstellen</button></form>');
+        return fenster('Neuer Nutzer', '<form data-form="nutzer-neu" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Name', 'name', '', 'text', 'required') + rolleWahl('Übungsleiter') + '<button class="knopf haupt breit" type="submit">Einladung erstellen</button></form>');
       }
       default: return '';
     }
@@ -2550,9 +2589,8 @@
       aendern('Taetigkeiten', { ID: t.ID }, 'delete');
       S.modal = null; toast('Tätigkeit gelöscht.', 'Rückgängig', () => wiederherstellen(kopie)); render();
     },
-    'aufgabe-loeschen': async (el) => {
+    'aufgabe-loeschen': (el) => {
       const a = D().Aufgaben.find((x) => x.ID === el.dataset.id); if (!a) return;
-      if (!(await frage('Aufgabe „' + a.Titel + '“ löschen?'))) return;
       const kopie = zeilenKopie('Aufgaben', [a]); aendern('Aufgaben', { ID: a.ID }, 'delete'); S.modal = null; toast('Aufgabe gelöscht.', 'Rückgängig', () => wiederherstellen(kopie)); render();
     },
     'zut-entfernen': async (el) => {
@@ -2610,6 +2648,8 @@
       aendern('Termine', { ID: t.ID, Aktiv: 'nein' }); S.modal = null; toast('Entfernt.', 'Rückgängig', () => { aendern('Termine', { ID: t.ID, Aktiv: 'ja' }); render(); }); render();
     },
     'nutzer-neu': () => { S.modal = { typ: 'nutzer-neu' }; render(); },
+    'nutzer-rolle': (el) => { S.modal = { typ: 'nutzer-rolle', id: el.dataset.id }; render(); },
+    'ios-weiter': () => { S.iosWeiter = true; render(); },
     einladen: async (el) => { await einladungHolen({ nutzerId: el.dataset.id }); },
     sperren: async (el) => {
       const n = S.idx.nutzer[el.dataset.id];
@@ -2688,7 +2728,7 @@
       toast('Einladung wird erstellt …');
       const r = await api(Object.assign({ action: 'einladung_erstellen', key: S.auth.key }, body));
       if (!r.ok) throw new Error(r.fehler);
-      S.einladungLink = r; S.modal = null; render(); abgleich();
+      S.einladungLink = r; S.modal = null; const t = document.querySelector('.toast'); if (t) t.remove(); render(); abgleich();
     } catch (e) { toast('Nicht möglich: ' + e.message); }
   }
 
@@ -2776,6 +2816,20 @@
       aendern('Termine', row); toast(id ? 'Termin geändert.' : 'Termin angelegt.');
     },
     'nutzer-neu': (f) => { einladungHolen({ name: String(f.get('name')).trim(), rolle: f.get('rolle') }); return false; },
+    'nutzer-rolle': (f) => {
+      const n = S.idx.nutzer[S.modal.id], rolle = f.get('rolle');
+      if (!rolle || rolle === n.Rolle) return;
+      if (!navigator.onLine) { toast('Dafür braucht es Internet.'); return false; }
+      api({ action: 'nutzer_rolle', key: S.auth.key, nutzerId: n.ID, rolle: rolle })
+        .then((r) => { if (!r.ok) throw new Error(r.fehler); toast(n.Name + ' ist jetzt ' + rolle + '.'); abgleich(); })
+        .catch((e) => { toast('Nicht möglich: ' + (e.message || e)); abgleich(); });
+      n.Rolle = rolle;
+    },
+    code: (f) => {
+      const c = String(f.get('code') || '').toLowerCase().replace(/.*einladung=/, '').replace(/[^a-z0-9]/g, '');
+      if (c.length < 8) { toast('Bitte den ganzen Code eingeben.'); return false; }
+      S.einladung = c; S.pinErst = ''; S.pinEingabe = '';
+    },
     'vorlage-eigen': (f) => {
       const anlass = String(f.get('Anlass') || '').trim(), text = String(f.get('Text') || '').trim(), kat = String(f.get('Kategorie') || 'person');
       if (!anlass) { toast('Bitte einen Namen für die Vorlage angeben.'); return false; }
@@ -2830,7 +2884,8 @@ $app.addEventListener('submit', (e) => {
     const ergebnis = fn ? fn(new FormData(form)) : false;
     // Bei einem Hinweis (Rückgabe false) bleibt das Formular mit allen Eingaben stehen
     if (ergebnis === false) return;
-    S.modal = null; S.klickSperre = Date.now() + 300;
+    if (S.modal) S.klickSperre = Date.now() + 300; // nur wenn ein Fenster zugeht
+    S.modal = null;
     render();
   });
   $app.addEventListener('input', (e) => {

@@ -339,9 +339,11 @@ main.inhalt > * { min-width: 0; max-width: 100%; }
 .anwtab-wrap { max-width: 100%; }
 .kopf .titel { min-width: 0; flex: 1 1 auto; }
 .kopf h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.leiste { overflow: hidden; }
-.leiste a, .leiste button { min-width: 0; overflow: hidden; }
-.leiste a span, .leiste button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.leiste a, .leiste button { min-width: 0; overflow: visible; }
+.leiste a > .sym { overflow: visible; }
+.leiste .l-text { white-space: nowrap; display: block; }
+@media (max-width: 370px) { .leiste .l-text { overflow: hidden; text-overflow: ellipsis; max-width: 100%; } }
+.leiste .sym, .leiste .badge { overflow: visible; }
 main.inhalt, .fenster { overflow-wrap: break-word; }
 main.inhalt .fett, main.inhalt .gross, main.inhalt .klein, .fenster .fett { overflow-wrap: anywhere; }
 .knopf, .aktion, button { overflow-wrap: normal; }
@@ -367,3 +369,5 @@ main.inhalt .fett, main.inhalt .gross, main.inhalt .klein, .fenster .fett { over
 .bearb-zeile:active, .bearb-inline:active, .stift-knopf:active { filter: brightness(0.92); }
 .bearb-inline { background: none; border: 0; border-bottom: 1px dashed #bbb; padding: 0.15rem 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 0.2rem; cursor: pointer; }
 .bearb-inline .stift-hinweis svg { width: 0.85rem; height: 0.85rem; }
+/* Löschen dezent: rote Schrift, normal stark */
+.loeschen-link, .dezent.loeschen-link { color: var(--rot-text) !important; font-weight: 500; font-size: 0.88rem; text-decoration-thickness: 1px; text-underline-offset: 3px; opacity: 0.9; }
