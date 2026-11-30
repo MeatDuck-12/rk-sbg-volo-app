@@ -371,3 +371,10 @@ main.inhalt .fett, main.inhalt .gross, main.inhalt .klein, .fenster .fett { over
 .bearb-inline .stift-hinweis svg { width: 0.85rem; height: 0.85rem; }
 /* Löschen dezent: rote Schrift, normal stark */
 .loeschen-link, .dezent.loeschen-link { color: var(--rot-text) !important; font-weight: 500; font-size: 0.88rem; text-decoration-thickness: 1px; text-underline-offset: 3px; opacity: 0.9; }
+
+/* Auswahl-Leiste bei Übungen: dezent */
+.auswahl-leiste { background: var(--weiss); color: var(--grau); border: 1px solid var(--linie); padding: 0.15rem 0.6rem 0.15rem 0.8rem; gap: 0.1rem 0.6rem; font-size: 0.88rem; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.auswahl-leiste .dezent { min-height: 2.5rem; font-size: 0.88rem; }
+.auswahl-leiste .dezent:disabled { opacity: 0.35; text-decoration: none; cursor: default; }
+.auswahl-leiste > span { white-space: nowrap; }
+.auswahl-leiste .dezent { font-weight: 500; }

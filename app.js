@@ -1133,8 +1133,8 @@
         (a.Abgeschlossen_am ? (a.Exportiert_am ? pill('ok', 'versendet') : pill('due', 'nicht versendet')) : '') + (ausw ? '</button>' : '</a>');
     };
     if (ausw) {
-      h += '<div class="auswahl-leiste"><span class="fett wachsen">' + ausw.size + ' ausgewählt</span><button class="knopf klein-k" data-act="abend-alle-vergangen">Alle vergangenen</button>' +
-        '<button class="knopf klein-k gefahr-text" data-act="abende-loeschen"' + (ausw.size ? '' : ' disabled') + '>Löschen</button><button class="knopf klein-k" data-act="auswahl-ende">Fertig</button></div>';
+      h += '<div class="auswahl-leiste"><span class="wachsen">' + ausw.size + ' ausgewählt</span><button class="dezent mini-link" data-act="abend-alle-vergangen">Alle vergangenen</button>' +
+        '<button class="dezent mini-link loeschen-link" data-act="abende-loeschen"' + (ausw.size ? '' : ' disabled') + '>Löschen</button><button class="dezent mini-link" data-act="auswahl-ende">Fertig</button></div>';
     } else if (kannSchreiben() && ab.length) h += '<div class="klein">Tipp: Eine Übung lange drücken (oder <button class="dezent mini-link" data-act="auswahl-start">Auswählen</button>), um mehrere auf einmal zu löschen.</div>';
     if (heuteListe.length) h += '<div class="abschnitt t-miss">Heute</div>' + heuteListe.map(heuteKarte).join('');
     h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine weitere Übung geplant.</div>');
