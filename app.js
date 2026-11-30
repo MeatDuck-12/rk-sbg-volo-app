@@ -4,11 +4,60 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.5.0';
-  const NEU_IN_VERSION = [
-    'Benachrichtigungen: Unter Einstellungen einschalten. Jeden Morgen kommt eine Zusammenfassung (Fristen, Anmeldeschlüsse, Übung morgen/heute, offene Listen), neue Aufgaben kommen sofort.',
-    'Auf dem iPhone funktioniert das, wenn die App über „Zum Home-Bildschirm“ installiert ist.',
+  const APP_VERSION = '0.6.1';
+  // Alle Versionen mit ihren Änderungen, neueste zuerst
+  const VERSIONEN = [
+    { v: '0.6.1', datum: '2026-11-30', punkte: [
+      'Dokumente / Anleitungen: PDFs öffnen sich direkt in der App (mit Zoom). Alternativ im PDF-Reader des Handys öffnen oder senden.',
+      'Das „?“ in jedem Bereich öffnet das passende Kapitel der App-Anleitung.'] },
+    { v: '0.6.0', datum: '2026-11-30', punkte: [
+      'Einstellungen → Anleitungen & Dokumente: Leitfaden und Anleitungen öffnen und an Volontäre schicken (z. B. per WhatsApp).',
+      'Einstellungen → Anleitung der App: alle Funktionen Schritt für Schritt.',
+      'Einstellungen → Versionen: alle Neuerungen seit der ersten Version.'] },
+    { v: '0.5.1', datum: '2026-11-30', punkte: [
+      'Statistik der Stunden: Monate, Verlauf, Anteil je Person, Jahresvergleich, häufigste Tätigkeiten, Tabelle.',
+      'Die heutige Übung steht ganz oben (in „Aktuell“ und unter „Übung“).',
+      'Übungen lassen sich löschen.',
+      'Status bei Kurs und Prüfung: nur noch ein dezenter Hinweis.',
+      'Datumswerte verrutschen nicht mehr durch unterschiedliche Zeitzonen.'] },
+    { v: '0.5.0', datum: '2026-11-30', punkte: [
+      'Push-Benachrichtigungen: morgendliche Zusammenfassung (Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, offene Listen, Stunden am Monatsanfang).',
+      'Neue Aufgaben werden sofort gemeldet.'] },
+    { v: '0.4.1', datum: '2026-11-30', punkte: [
+      'Interne Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.',
+      '„Aktuell“ mit dezenten Zählern und Auswahllisten für Bereich und Sortierung.',
+      'Aufgaben mit Zählern und Hinweis beim Start, wenn dir jemand etwas zugewiesen hat.',
+      'Volontäre sortieren: Dringlichkeit, Name, Fortschritt, dabei seit, Anwesenheit.'] },
+    { v: '0.4.0', datum: '2026-11-30', punkte: [
+      '„Aktuell“ neu: Überfällig · Diese Woche · Später, Filter und Sortierung.',
+      'Aufgaben als eigener Bereich, nachträglich bearbeitbar.',
+      'Erinnern an mehrere Punkte auf einmal (Sammel-Erinnerung).',
+      'Termine aus der alten Tabelle mit „Termin korrigieren“ ersetzen.',
+      '„Zurück“ führt immer zur vorherigen Seite.',
+      '„Übung“ statt „Abend“.'] },
+    { v: '0.3.2', datum: '2026-11-30', punkte: [
+      'Offene Fenster scrollen nicht mehr den Hintergrund mit.',
+      '„Angemeldet“ durchgehend blau.',
+      'Erinnerungstexte passen wieder zum gewählten Punkt, Nachrichtenvorlagen sind bearbeitbar.',
+      'Stunden mehrerer Personen als ein gemeinsames PDF.',
+      'Updates kommen sofort aufs Handy.'] },
+    { v: '0.3.1', datum: '2026-11-30', punkte: [
+      'Termine im Katalog nachträglich bearbeiten.',
+      'Keine internen Bezeichnungen („Übernahme 2026“) mehr in Nachrichten.'] },
+    { v: '0.3.0', datum: '2026-11-30', punkte: [
+      'Zu-/Absage-Link für Übungen, Erinnerung am Vortag.',
+      'QR-Check-in mit Unterschrift am eigenen Handy.',
+      'PDF der Anwesenheitsliste und der Stunden, Versand über Outlook.',
+      'Kurs- und Prüfungsstatus direkt umschalten.',
+      '„Plan schicken“, Themenplan, Anwesenheitsverlauf.',
+      'Sichtbares Antippen, Einstellungen in der unteren Leiste, kompaktere Liste, Scrollposition bleibt erhalten.'] },
+    { v: '0.2.0', datum: '2026-11-30', punkte: [
+      'Erste Version: Aktuell, Volontäre mit Personenkarte, Übung mit Unterschrift, Stunden, Aufgaben im Team, Verlauf.',
+      'Anmeldung per Einladungslink und PIN, Nutzerkonten mit Rollen.',
+      'Funktioniert ohne Internet, Abgleich sobald wieder Netz da ist.',
+      'Nächtliche Sicherung der Tabelle.'] },
   ];
+  const NEU_IN_VERSION = VERSIONEN[0].punkte;
   const LS_PUB = 'volo.pub.ich';
   const LS = { server: 'volo.server', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
   const SCHLUESSEL = { Taetigkeit_Personen: ['Taetigkeit_ID', 'Nutzer_ID'] };
@@ -21,6 +70,7 @@
   const WOCHENTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const MONATE = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
+  const DATUM_FELDER = ['Datum', 'Beginn', 'Ende', 'Anmeldeschluss', 'Community_Eintritt', 'Daten_weitergeleitet', 'Ende_am', 'Abwesend_von', 'Abwesend_bis', 'Erledigt_am', 'Angemeldet_am', 'Abgeschlossen_am', 'Exportiert_am', 'Faellig_am', 'Uebermittelt_am'];
   const $app = document.getElementById('app');
   const S = {
     server: null, daten: null, idx: null, queue: [], fehlerOps: [], auth: null, online: navigator.onLine,
@@ -77,10 +127,11 @@
     return n;
   }
   let toastTimer = null;
-  function toast(text, knopf, fn) {
+  function toast(text, knopf, fn, art) {
     S.toastText = text;
     let el = document.querySelector('.toast');
-    if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.className = 'toast' + (art === 'dezent' ? ' dezent' : '');
     el.textContent = text;
     if (knopf && fn) {
       const b = document.createElement('button');
@@ -89,7 +140,7 @@
       el.appendChild(b);
     }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.remove(); }, knopf ? 6500 : 3200);
+    toastTimer = setTimeout(() => { el.remove(); }, knopf ? 6500 : art === 'dezent' ? 1800 : 3200);
   }
 
   // ── Icons ────────────────────────────────────────────────────
@@ -99,6 +150,7 @@
     kalender: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>',
     uhr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     haken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
+    balken: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>',
     zahnrad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     menue: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
     zurueck: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -134,6 +186,8 @@
   function aufbauen() {
     const d = JSON.parse(JSON.stringify(S.server || leer()));
     Object.keys(leer()).forEach((k) => { if (!d[k]) d[k] = []; });
+    // Reine Datumsfelder immer als JJJJ-MM-TT (ältere Einträge können eine Uhrzeit mitbringen)
+    Object.keys(d).forEach((k) => (d[k] || []).forEach((r) => DATUM_FELDER.forEach((f) => { if (typeof r[f] === 'string' && r[f].length > 10 && /^\d{4}-\d{2}-\d{2}T/.test(r[f])) r[f] = r[f].slice(0, 10); })));
     S.queue.forEach((op) => anwenden(d, op));
     S.daten = d;
     const idx = { person: {}, termin: {}, nutzer: {}, abend: {}, taet: {} };
@@ -503,6 +557,10 @@
         case 'termine': html = seiteTermine(); break;
         case 'anwesenheit': html = seiteAnwesenheit(); break;
         case 'vorlagen': html = seiteVorlagen(); break;
+        case 'statistik': html = seiteStatistik(); break;
+        case 'dokumente': html = seiteDokumente(); break;
+        case 'anleitung': html = seiteAnleitung(); break;
+        case 'versionen': html = seiteVersionen(); break;
         case 'nutzer': html = seiteNutzer(); break;
         case 'mehr': html = seiteMehr(); break;
         default: html = seiteAktuell();
@@ -639,6 +697,7 @@
     const mein = meineAufgaben();
     const tag = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()];
     let h = kopf('Aktuell', tag, { hilfe: 'aktuell' }) + '<main class="inhalt">';
+    D().Uebungsabende.filter((a) => a.Datum === heute() && !a.Abgeschlossen_am).forEach((a) => { h += heuteKarte(a); });
     // Zähler = Filter
     h += '<div class="zaehler" role="group" aria-label="Nach Dringlichkeit filtern">' + [['ueber', 'überfällig', 'miss'], ['woche', 'diese Woche', 'due'], ['spaeter', 'später', 'open']].map((k) =>
       '<button class="z-' + k[2] + (E.zeit === k[0] ? ' an' : '') + '" aria-pressed="' + (E.zeit === k[0]) + '" data-act="akt-zeit" data-z="' + k[0] + '"><b>' + zahlen[k[0]] + '</b> ' + k[1] + '</button>').join('') + '</div>';
@@ -665,7 +724,7 @@
     }
     // Demnächst
     const kommend = [];
-    D().Uebungsabende.filter((a) => a.Datum >= heute()).sort((a, b) => a.Datum.localeCompare(b.Datum)).slice(0, 2).forEach((a) => {
+    D().Uebungsabende.filter((a) => a.Datum > heute()).sort((a, b) => a.Datum.localeCompare(b.Datum)).slice(0, 2).forEach((a) => {
       kommend.push({ datum: a.Datum, titel: 'Übung' + (a.Thema ? ' · ' + a.Thema : ''), sub: (a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : ''), link: '#/abend/' + a.ID, knopf: a.Datum === heute() ? 'Starten' : 'Öffnen' });
     });
     D().Termine.filter((t) => t.Beginn >= heute() && tageBis(t.Beginn) <= 45).forEach((t) => {
@@ -904,7 +963,8 @@
     if (s === 'bestanden' && t && t.Art === 'Prüfung') S.modal = { typ: 'abschliessen', id: z.Person_ID };
     render();
     const hinweis = s === 'nicht bestanden' ? ' · als Nächstes WH-Termin zuweisen' : s === 'verpasst' ? ' · bitte neuen Termin zuordnen' : '';
-    toast((t ? t.Art : 'Termin') + ': ' + STATUS_TEXT[s] + hinweis, 'Rückgängig', () => { aendern('Zuteilungen', alt); S.modal = null; render(); });
+    // Der Umschalter selbst ist die Korrektur, daher nur ein dezenter Hinweis ohne „Rückgängig“
+    toast((t ? t.Art : 'Termin') + ': ' + STATUS_TEXT[s] + hinweis, null, null, 'dezent');
   }
 
   function verlaufDiagramm(p) {
@@ -987,9 +1047,17 @@
   }
 
   // ── Übungen ────────────────────────────────────────────
+  function heuteKarte(a) {
+    const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
+    const zs = zusageZahlen(a.ID);
+    return '<div class="karte heute-karte"><div class="zeile"><div class="datum-box rot"><span>HEUTE</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
+      '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (n ? n + ' anwesend' : zs.ja + ' zugesagt') + '</div></div>' + (a.Abgeschlossen_am ? pill('ok', 'abgeschlossen') : '') + '</div>' +
+      (a.Abgeschlossen_am ? '' : '<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben() ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
+  }
   function seiteAbende() {
     const ab = D().Uebungsabende.slice().sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
-    const kommend = ab.filter((a) => a.Datum >= heute()).reverse();
+    const heuteListe = ab.filter((a) => a.Datum === heute());
+    const kommend = ab.filter((a) => a.Datum > heute()).reverse();
     const vergangen = ab.filter((a) => a.Datum < heute());
     let h = kopf('Übungen', '', { hilfe: 'abend' }) + '<main class="inhalt">' +
       '<div class="knopfreihe">' + (kannSchreiben() ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
@@ -999,7 +1067,8 @@
         '<div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (a.Datum >= heute() && !n ? zusageZahlen(a.ID).ja + ' zugesagt' : n + ' anwesend') + '</div></div>' +
         (a.Abgeschlossen_am ? (a.Exportiert_am ? pill('ok', 'versendet') : pill('due', 'nicht versendet')) : '') + '</a>';
     };
-    h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine Übung geplant.</div>');
+    if (heuteListe.length) h += '<div class="abschnitt t-miss">Heute</div>' + heuteListe.map(heuteKarte).join('');
+    h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine weitere Übung geplant.</div>');
     h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>');
     return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
   }
@@ -1059,6 +1128,7 @@
     eintraege.sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)) || String(b.Von).localeCompare(String(a.Von)));
     const [jj, mm] = m.split('-');
     let h = kopf('Stunden', 'Zusatz-Tätigkeiten', { hilfe: 'stunden' }) + '<main class="inhalt">';
+    h += '<a class="knopf statistik-knopf" href="#/statistik">' + ICON.balken + 'Statistik ansehen</a>';
     h += '<div class="monat"><button data-act="monat" data-d="-1" aria-label="Vormonat">‹</button><span class="gross">' + MONATE[+mm - 1] + ' ' + jj + '</span><button data-act="monat" data-d="1" aria-label="Nächster Monat">›</button></div>';
     h += '<div class="auswahl"><button class="chip ' + (!S.stdPerson ? 'an' : '') + '" data-act="std-person" data-id="">Alle</button>' + nutzer.map((n) => '<button class="chip ' + (S.stdPerson === n.ID ? 'an' : '') + '" data-act="std-person" data-id="' + n.ID + '">' + esc(n.Name) + '</button>').join('') + '</div>';
     // Summen pro Person
@@ -1171,8 +1241,402 @@
       '<button class="knopf" data-act="abgleich">Jetzt abgleichen</button>' +
       (S.fehlerOps.length ? '<div class="hinweis-box" style="background:#FCE4E4;color:#7A1018">' + S.fehlerOps.length + ' Änderung(en) wurden abgelehnt, zuletzt: ' + esc(S.fehlerOps[S.fehlerOps.length - 1].fehler) + ' <button class="knopf klein-k" data-act="fehler-leeren">Ausblenden</button></div>' : '') + '</div>';
     h += '<div class="abschnitt">Benachrichtigungen</div>' + pushKarte();
-    h += '<div class="abschnitt">App</div><div class="karte menue" style="padding:0 0.875rem"><button data-act="hilfe" data-bereich="allgemein">Anleitung<span class="pfeil">›</span></button><button data-act="neu-in-version">Version ' + APP_VERSION + ' · Was ist neu?<span class="pfeil">›</span></button>' +
+    h += '<div class="abschnitt">Hilfe & Dokumente</div><div class="karte menue" style="padding:0 0.875rem">' + eintrag('#/anleitung', 'Anleitung der App') + eintrag('#/dokumente', 'Dokumente / Anleitungen') + eintrag('#/versionen', 'Versionen', 'Version ' + APP_VERSION) + '</div>';
+    h += '<div class="abschnitt">Gerät</div><div class="karte menue" style="padding:0 0.875rem">' +
       '<button data-act="abmelden" style="color:#A3141E">Dieses Gerät abmelden</button></div></main>' + leiste('mehr');
+    return h;
+  }
+
+  // ── Statistik Stunden ──────────────────────────────────────
+  // Farben je Person fest nach Reihenfolge im Blatt „Nutzer“ (nie nach Rang): geprüfte Palette, Farbsehschwäche-tauglich
+  const FARBEN = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  const MON_K = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  function zahlText(n) { return (Math.round(n * 10) / 10).toLocaleString('de-AT'); }
+  function statDaten() {
+    const reihen = [];
+    D().Taetigkeit_Personen.forEach((x) => {
+      const t = S.idx.taet[x.Taetigkeit_ID];
+      if (!t || !t.Datum) return;
+      reihen.push({ nid: x.Nutzer_ID, j: String(t.Datum).slice(0, 4), m: +String(t.Datum).slice(5, 7), h: zahl(t.Stunden), tid: t.ID, was: String(t.Bemerkung || '').trim() });
+    });
+    const proT = {}; reihen.forEach((r) => { proT[r.tid] = (proT[r.tid] || 0) + 1; });
+    reihen.forEach((r) => { r.gemeinsam = proT[r.tid] > 1; });
+    const farbe = {};
+    D().Nutzer.forEach((n, i) => { farbe[n.ID] = FARBEN[i % FARBEN.length]; });
+    const leute = D().Nutzer.filter((n) => reihen.some((r) => r.nid === n.ID));
+    const jahre = Array.from(new Set(reihen.map((r) => r.j))).sort();
+    return { reihen: reihen, farbe: farbe, leute: leute, jahre: jahre };
+  }
+  function legende(leute, farbe, werte) {
+    return '<div class="legende">' + leute.map((n) => '<span><i style="background:' + farbe[n.ID] + '"></i>' + esc(n.Name) + (werte ? ' <b>' + zahlText(werte[n.ID] || 0) + ' h</b>' : '') + '</span>').join('') + '</div>';
+  }
+  function schoeneSkala(max) {
+    if (max <= 0) return { max: 4, schritt: 1 };
+    const roh = max / 4, p10 = Math.pow(10, Math.floor(Math.log10(roh)));
+    const schritt = [1, 2, 2.5, 5, 10].map((f) => f * p10).find((v) => v >= roh) || 10 * p10;
+    return { max: Math.ceil(max / schritt) * schritt, schritt: schritt };
+  }
+  function rundOben(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+  }
+  function achse(W, H, L, T, B, skala, einheit) {
+    let g = '';
+    for (let v = 0; v <= skala.max + 1e-9; v += skala.schritt) {
+      const y = T + (H - T - B) * (1 - v / skala.max);
+      g += '<line x1="' + L + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#E7E5E2" stroke-width="1"/>' +
+        '<text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + zahlText(v) + (v === skala.max && einheit ? ' ' + einheit : '') + '</text>';
+    }
+    return g;
+  }
+  // Gestapelte Monatsbalken
+  function diagrammMonate(d, jahr, leute) {
+    const W = 340, H = 190, L = 34, T = 10, B = 22;
+    const werte = MON_K.map((_, i) => { const o = {}; leute.forEach((n) => { o[n.ID] = 0; }); d.reihen.forEach((r) => { if (r.j === jahr && r.m === i + 1 && o[r.nid] !== undefined) o[r.nid] += r.h; }); return o; });
+    const summen = werte.map((o) => Object.values(o).reduce((a, b) => a + b, 0));
+    const skala = schoeneSkala(Math.max.apply(null, summen));
+    const sp = (W - L) / 12, bw = Math.min(18, sp - 6);
+    let g = achse(W, H, L, T, B, skala, 'h');
+    werte.forEach((o, i) => {
+      const x = L + i * sp + (sp - bw) / 2;
+      let y0 = H - B;
+      const teile = leute.filter((n) => o[n.ID] > 0);
+      teile.forEach((n, k) => {
+        const h = (H - T - B) * o[n.ID] / skala.max;
+        const y = y0 - h;
+        g += k === teile.length - 1 ? '<path d="' + rundOben(x, y, bw, h, 4) + '" fill="' + d.farbe[n.ID] + '"/>' : '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" fill="' + d.farbe[n.ID] + '"/>';
+        if (k < teile.length - 1) g += '<line x1="' + x + '" x2="' + (x + bw) + '" y1="' + y + '" y2="' + y + '" stroke="#fff" stroke-width="2"/>';
+        y0 = y;
+      });
+      const tip = MON_K[i] + ' ' + jahr + ': ' + zahlText(summen[i]) + ' h' + (leute.length > 1 ? ' (' + leute.filter((n) => o[n.ID]).map((n) => n.Name + ' ' + zahlText(o[n.ID])).join(', ') + ')' : '');
+      g += '<rect x="' + (L + i * sp) + '" y="' + T + '" width="' + sp + '" height="' + (H - T) + '" fill="transparent" data-tip="' + esc(tip) + '"/>' +
+        '<text x="' + (L + i * sp + sp / 2) + '" y="' + (H - 6) + '" text-anchor="middle" class="ax">' + MON_K[i].slice(0, 1) + '</text>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="diagramm" role="img" aria-label="Stunden pro Monat ' + jahr + '">' + g + '</svg>';
+  }
+  // Kumulierte Stunden übers Jahr
+  function diagrammVerlauf(d, jahr, leute) {
+    const W = 340, H = 180, L = 34, T = 12, B = 22, R2 = 46;
+    const bisMonat = jahr === heute().slice(0, 4) ? +heute().slice(5, 7) : 12;
+    const linien = leute.map((n) => { let s2 = 0; return { n: n, p: MON_K.slice(0, bisMonat).map((_, i) => { d.reihen.forEach((r) => { if (r.j === jahr && r.m === i + 1 && r.nid === n.ID) s2 += r.h; }); return s2; }) }; });
+    const skala = schoeneSkala(Math.max.apply(null, linien.map((l) => l.p[l.p.length - 1] || 0)));
+    const sp = (W - L - R2) / 11;
+    const X = (i) => L + i * sp, Y = (v) => T + (H - T - B) * (1 - v / skala.max);
+    let g = achse(W - R2, H, L, T, B, skala, 'h');
+    MON_K.forEach((m, i) => { if (i % 2 === 0) g += '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle" class="ax">' + m + '</text>'; });
+    const labels = [];
+    linien.forEach((l) => {
+      g += '<polyline fill="none" stroke="' + d.farbe[l.n.ID] + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + l.p.map((v, i) => X(i) + ',' + Y(v)).join(' ') + '"/>';
+      const li = l.p.length - 1;
+      g += '<circle cx="' + X(li) + '" cy="' + Y(l.p[li]) + '" r="4" fill="' + d.farbe[l.n.ID] + '" stroke="#fff" stroke-width="2"/>';
+      labels.push({ y: Y(l.p[li]), x: X(li), t: l.n.Name.split(' ')[0] + ' ' + zahlText(l.p[li]) });
+    });
+    labels.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 13) labels[i].y = labels[i - 1].y + 13;
+    labels.forEach((lb) => { g += '<text x="' + (lb.x + 7) + '" y="' + (lb.y + 4) + '" class="wert">' + esc(lb.t) + '</text>'; });
+    MON_K.slice(0, bisMonat).forEach((m, i) => {
+      g += '<rect x="' + (X(i) - sp / 2) + '" y="' + T + '" width="' + sp + '" height="' + (H - T - B) + '" fill="transparent" data-tip="' + esc('bis Ende ' + m + ': ' + linien.map((l) => l.n.Name + ' ' + zahlText(l.p[i]) + ' h').join(', ')) + '"/>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="diagramm" role="img" aria-label="Stunden aufsummiert ' + jahr + '">' + g + '</svg>';
+  }
+  // Ring: Anteil je Person
+  function diagrammAnteil(d, summen, leute) {
+    const ges = leute.reduce((a, n) => a + (summen[n.ID] || 0), 0);
+    if (!ges) return '';
+    const R1 = 62, R0 = 40, C = 75;
+    let w = -Math.PI / 2, g = '';
+    leute.forEach((n) => {
+      const v = summen[n.ID] || 0; if (!v) return;
+      const a = (v / ges) * Math.PI * 2, gross = a > Math.PI ? 1 : 0;
+      const p = (r, ww) => (C + r * Math.cos(ww)).toFixed(2) + ',' + (C + r * Math.sin(ww)).toFixed(2);
+      const e = w + a - (leute.length > 1 ? 0.03 : 0);
+      g += v === ges ? '<circle cx="' + C + '" cy="' + C + '" r="' + ((R1 + R0) / 2) + '" fill="none" stroke="' + d.farbe[n.ID] + '" stroke-width="' + (R1 - R0) + '" data-tip="' + esc(n.Name + ': 100 %') + '"/>'
+        : '<path d="M' + p(R1, w) + ' A' + R1 + ',' + R1 + ' 0 ' + gross + ' 1 ' + p(R1, e) + ' L' + p(R0, e) + ' A' + R0 + ',' + R0 + ' 0 ' + gross + ' 0 ' + p(R0, w) + 'Z" fill="' + d.farbe[n.ID] + '" data-tip="' + esc(n.Name + ': ' + zahlText(v) + ' h (' + Math.round(v / ges * 100) + ' %)') + '"/>';
+      w += a;
+    });
+    g += '<text x="' + C + '" y="' + (C - 2) + '" text-anchor="middle" class="ring-zahl">' + zahlText(ges) + '</text><text x="' + C + '" y="' + (C + 14) + '" text-anchor="middle" class="ax">Stunden</text>';
+    return '<div class="ring-zeile"><svg viewBox="0 0 150 150" class="ring" role="img" aria-label="Anteil je Person">' + g + '</svg><div class="ring-legende">' +
+      leute.map((n) => '<div><i style="background:' + d.farbe[n.ID] + '"></i><span class="wachsen">' + esc(n.Name) + '</span><b>' + Math.round((summen[n.ID] || 0) / ges * 100) + ' %</b></div>').join('') + '</div></div>';
+  }
+  // Jahre im Vergleich (gruppierte Balken)
+  function diagrammJahre(d, leute) {
+    const W = 340, H = 170, L = 34, T = 10, B = 22;
+    const jahre = d.jahre.slice(-5);
+    const wert = (j, nid) => d.reihen.filter((r) => r.j === j && r.nid === nid).reduce((a, r) => a + r.h, 0);
+    const skala = schoeneSkala(Math.max.apply(null, jahre.map((j) => Math.max.apply(null, leute.map((n) => wert(j, n.ID))))));
+    const sp = (W - L) / jahre.length, bw = Math.min(22, (sp - 14) / leute.length - 2);
+    let g = achse(W, H, L, T, B, skala, 'h');
+    jahre.forEach((j, i) => {
+      const breite = leute.length * (bw + 2) - 2, x0 = L + i * sp + (sp - breite) / 2;
+      leute.forEach((n, k) => {
+        const v = wert(j, n.ID); if (!v) return;
+        const h = (H - T - B) * v / skala.max, x = x0 + k * (bw + 2);
+        g += '<path d="' + rundOben(x, H - B - h, bw, h, 4) + '" fill="' + d.farbe[n.ID] + '" data-tip="' + esc(n.Name + ' ' + j + ': ' + zahlText(v) + ' h') + '"/>';
+      });
+      g += '<text x="' + (L + i * sp + sp / 2) + '" y="' + (H - 6) + '" text-anchor="middle" class="ax">' + j + '</text>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="diagramm" role="img" aria-label="Stunden je Jahr und Person">' + g + '</svg>';
+  }
+  function seiteStatistik() {
+    const d = statDaten();
+    let h = kopf('Statistik', 'Zusatz-Tätigkeiten', { zurueck: '#/stunden', hilfe: 'statistik' }) + '<main class="inhalt">';
+    if (!d.reihen.length) return h + '<div class="leer">Noch keine Stunden erfasst.</div></main>' + leiste('stunden');
+    if (!S.statJahr || d.jahre.indexOf(S.statJahr) < 0) S.statJahr = d.jahre.indexOf(heute().slice(0, 4)) >= 0 ? heute().slice(0, 4) : d.jahre[d.jahre.length - 1];
+    const jahr = S.statJahr, wer = S.statPerson || '';
+    const leute = wer ? d.leute.filter((n) => n.ID === wer) : d.leute;
+    const imJahr = d.reihen.filter((r) => r.j === jahr && (!wer || r.nid === wer));
+    const summe = imJahr.reduce((a, r) => a + r.h, 0);
+    const monate = jahr === heute().slice(0, 4) ? +heute().slice(5, 7) : 12;
+    const anzT = new Set(imJahr.map((r) => r.tid)).size;
+    const gem = imJahr.filter((r) => r.gemeinsam).reduce((a, r) => a + r.h, 0);
+    const vorj = d.reihen.filter((r) => r.j === String(+jahr - 1) && (!wer || r.nid === wer) && (jahr !== heute().slice(0, 4) || r.m <= monate)).reduce((a, r) => a + r.h, 0);
+    h += '<div class="wahlzeile">' + wahl('stat-jahr', 'Jahr', d.jahre.slice().reverse().map((j) => [j, j]), jahr) + wahl('stat-person', 'Person', [['', 'Alle Personen']].concat(d.leute.map((n) => [n.ID, n.Name])), wer) + '</div>';
+    h += '<div class="kennzahlen"><div><b>' + zahlText(summe) + '</b><span>Stunden ' + jahr + '</span>' + (vorj ? '<em class="' + (summe >= vorj ? 't-ok' : 't-miss') + '">' + (summe >= vorj ? '▲' : '▼') + ' ' + Math.abs(Math.round((summe - vorj) / vorj * 100)) + ' % zum Vorjahr' + (jahr === heute().slice(0, 4) ? ' (gleicher Zeitraum)' : '') + '</em>' : '') + '</div>' +
+      '<div><b>' + zahlText(summe / monate) + '</b><span>Ø pro Monat</span></div><div><b>' + anzT + '</b><span>Tätigkeiten</span></div><div><b>' + (summe ? Math.round(gem / summe * 100) : 0) + ' %</b><span>gemeinsam</span></div></div>';
+    h += '<div class="abschnitt">Stunden pro Monat</div><div class="karte">' + (leute.length > 1 ? legende(leute, d.farbe) : '') + diagrammMonate(d, jahr, leute) + '<div class="klein">Balken antippen für Details.</div></div>';
+    h += '<div class="abschnitt">Verlauf ' + jahr + ' (aufsummiert)</div><div class="karte">' + (leute.length > 1 ? legende(leute, d.farbe) : '') + diagrammVerlauf(d, jahr, leute) + '</div>';
+    if (!wer && d.leute.length > 1) {
+      const summen = {}; d.leute.forEach((n) => { summen[n.ID] = imJahr.filter((r) => r.nid === n.ID).reduce((a, r) => a + r.h, 0); });
+      h += '<div class="abschnitt">Anteil je Person ' + jahr + '</div><div class="karte">' + diagrammAnteil(d, summen, d.leute) + '</div>';
+    }
+    if (d.jahre.length > 1) h += '<div class="abschnitt">Jahre im Vergleich</div><div class="karte">' + (leute.length > 1 ? legende(leute, d.farbe) : '') + diagrammJahre(d, leute) + '</div>';
+    // Häufigste Tätigkeiten
+    const proWas = {};
+    const gesehen = {};
+    imJahr.forEach((r) => { const k = r.was || 'ohne Beschreibung'; if (!gesehen[r.tid + '|' + k]) { gesehen[r.tid + '|' + k] = 1; } proWas[k] = (proWas[k] || 0) + r.h; });
+    const top = Object.keys(proWas).map((k) => [k, proWas[k]]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (top.length) {
+      const max = top[0][1];
+      h += '<div class="abschnitt">Wofür die meiste Zeit ' + jahr + '</div><div class="karte hbalken">' + top.map((t) =>
+        '<div data-tip="' + esc(t[0] + ': ' + zahlText(t[1]) + ' h') + '"><span class="hb-text">' + esc(t[0]) + '</span><span class="hb-spur"><i style="width:' + Math.max(3, t[1] / max * 100) + '%"></i></span><b>' + zahlText(t[1]) + ' h</b></div>').join('') +
+        '<div class="klein">Gemeinsame Tätigkeiten zählen für jede beteiligte Person.</div></div>';
+    }
+    // Tabelle
+    h += '<details class="aufklapp"><summary class="abschnitt">Als Tabelle</summary><div class="anwtab-wrap"><table class="anwtab"><thead><tr><th>Monat</th>' + leute.map((n) => '<th>' + esc(n.Name) + '</th>').join('') + (leute.length > 1 ? '<th>Summe</th>' : '') + '</tr></thead><tbody>' +
+      MON_K.map((m, i) => {
+        const z = leute.map((n) => d.reihen.filter((r) => r.j === jahr && r.m === i + 1 && r.nid === n.ID).reduce((a, r) => a + r.h, 0));
+        return '<tr><th>' + m + '</th>' + z.map((v) => '<td>' + (v ? zahlText(v) : '·') + '</td>').join('') + (leute.length > 1 ? '<td><b>' + zahlText(z.reduce((a, b) => a + b, 0)) + '</b></td>' : '') + '</tr>';
+      }).join('') + '<tr class="summe"><th>Jahr</th>' + leute.map((n) => '<td>' + zahlText(d.reihen.filter((r) => r.j === jahr && r.nid === n.ID).reduce((a, r) => a + r.h, 0)) + '</td>').join('') + (leute.length > 1 ? '<td>' + zahlText(summe) + '</td>' : '') + '</tr></tbody></table></div></details>';
+    return h + '</main>' + leiste('stunden');
+  }
+  // Tooltip für Diagramme: antippen oder mit der Maus darüberfahren
+  function tipZeigen(el, x, y) {
+    let t = document.getElementById('diagramm-tip');
+    if (!t) { t = document.createElement('div'); t.id = 'diagramm-tip'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = el.getAttribute('data-tip');
+    t.style.display = 'block';
+    const b = t.getBoundingClientRect();
+    t.style.left = Math.max(8, Math.min(window.innerWidth - b.width - 8, x - b.width / 2)) + 'px';
+    t.style.top = Math.max(8, y - b.height - 14) + 'px';
+    document.querySelectorAll('.tip-an').forEach((e) => e.classList.remove('tip-an'));
+    el.classList.add('tip-an');
+  }
+  function tipWeg() { const t = document.getElementById('diagramm-tip'); if (t) t.style.display = 'none'; document.querySelectorAll('.tip-an').forEach((e) => e.classList.remove('tip-an')); }
+
+  // ── Versionen ──────────────────────────────────────────────
+  function seiteVersionen() {
+    return kopf('Versionen', 'Was sich geändert hat', { zurueck: '#/mehr', hilfe: 'mehr' }) + '<main class="inhalt">' + VERSIONEN.map((v, i) =>
+      '<div class="karte' + (i === 0 ? ' gruen' : '') + '"><div class="zeile"><span class="gross wachsen">Version ' + v.v + '</span>' + (i === 0 ? pill('ok', 'installiert') : '') + '<span class="klein">' + lang(v.datum) + '</span></div>' +
+      '<ul class="versionen">' + v.punkte.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></div>').join('') + '</main>' + leiste('mehr');
+  }
+
+  // ── Anleitungen & Dokumente (aus dem Drive-Ordner „Dokumente“) ──
+  function dokuName(n) { return String(n).replace(/\.pdf$/i, '').replace(/_\d{8}$/, '').replace(/_+/g, ' ').replace(/Pr fung/, 'Prüfung').replace(/Kurs-Prüfung/, 'Kurs- & Prüfung').trim(); }
+  function groesseText(b) { return b > 1048576 ? zahlText(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  async function dokuListeLaden() {
+    S.doku = S.doku || { liste: lade('volo.doku.liste', null) };
+    if (!navigator.onLine) return;
+    S.doku.laedt = true;
+    try {
+      const r = await api({ action: 'dokumente_liste', key: S.auth.key });
+      if (!r.ok) throw new Error(r.fehler);
+      S.doku.liste = r.dokumente; S.doku.fehler = ''; speichere('volo.doku.liste', r.dokumente);
+    } catch (e) { S.doku.fehler = e.message || String(e); }
+    S.doku.laedt = false;
+    if (route()[0] === 'dokumente' && !S.modal) render();
+  }
+  async function dokuDatei(d) {
+    const schl = new URL('__doku/' + d.id + '/' + encodeURIComponent(d.geaendert), document.baseURI).href;
+    let cache = null;
+    try { cache = await caches.open('volo-doku'); const r = await cache.match(schl); if (r) return new File([await r.blob()], d.name, { type: d.typ || 'application/pdf' }); } catch (e) { /* ohne Zwischenspeicher */ }
+    if (!navigator.onLine) throw new Error('Dieses Dokument war noch nie geöffnet und braucht einmal Internet.');
+    const r = await api({ action: 'dokument', key: S.auth.key, id: d.id });
+    if (!r.ok) throw new Error(r.fehler);
+    const bin = atob(r.base64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: r.typ || 'application/pdf' });
+    try { if (cache) { const alt = await cache.keys(); await Promise.all(alt.filter((k) => k.url.indexOf('__doku/' + d.id + '/') >= 0).map((k) => cache.delete(k))); await cache.put(schl, new Response(blob)); } } catch (e) { /* egal */ }
+    return new File([blob], r.name || d.name, { type: blob.type });
+  }
+  function seiteDokumente() {
+    if (!S.doku) { S.doku = { liste: lade('volo.doku.liste', null) }; dokuListeLaden(); }
+    const D2 = S.doku;
+    let h = kopf('Dokumente / Anleitungen', '', { zurueck: '#/mehr', hilfe: 'dokumente' }) + '<main class="inhalt">';
+    h += '<div class="klein">Antippen zum Ansehen. „Senden“ gibt das PDF weiter, z. B. per WhatsApp oder E-Mail. Einmal geöffnete Dokumente gehen auch ohne Internet.</div>';
+    if (D2.fehler) h += '<div class="hinweis-box">Liste konnte nicht geladen werden: ' + esc(D2.fehler) + '</div>';
+    if (!D2.liste) h += '<div class="leer">' + (D2.laedt || navigator.onLine ? 'Wird geladen …' : 'Für die erste Anzeige braucht es Internet.') + '</div>';
+    else if (!D2.liste.length) h += '<div class="leer">Noch keine Dokumente im Ordner „Dokumente“.</div>';
+    else D2.liste.forEach((d) => {
+      h += '<div class="karte doku-karte"><button class="text-knopf zeile" data-act="doku-ansehen" data-id="' + esc(d.id) + '"><span class="doku-icon" aria-hidden="true">PDF</span><span class="wachsen"><span class="fett" style="display:block">' + esc(dokuName(d.name)) + '</span><span class="klein">Stand ' + esc(zeitstempel(d.geaendert).slice(0, 10)) + ' · ' + groesseText(d.groesse) + '</span></span><span class="pfeil" aria-hidden="true">›</span></button>' +
+        '<div class="knopfreihe"><button class="knopf haupt klein-k" data-act="doku-ansehen" data-id="' + esc(d.id) + '">Ansehen</button><button class="knopf klein-k" data-act="doku-senden" data-id="' + esc(d.id) + '">Senden</button></div></div>';
+    });
+    if (istAdmin()) h += '<div class="info-box"><b>Dokumente austauschen (nur für Admin sichtbar):</b> In Google Drive im Ordner „RK-SBG_Volo-App“ → „Dokumente“ die PDF ersetzen oder neu hochladen. Die App zeigt automatisch den neuesten Stand.</div>';
+    if (D2.liste && navigator.onLine) h += '<button class="dezent" data-act="doku-neu">Liste aktualisieren</button>';
+    return h + '</main>' + leiste('mehr');
+  }
+
+  // ── PDF in der App anzeigen (PDF.js, wird erst bei Bedarf geladen) ──
+  let pdfjs = null;
+  async function pdfjsLaden() {
+    if (pdfjs) return pdfjs;
+    const basis = new URL('pdfjs/', document.baseURI).href;
+    pdfjs = await import(basis + 'pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = basis + 'pdf.worker.min.mjs';
+    return pdfjs;
+  }
+  async function dokuAnsehen(d) {
+    const v = document.createElement('div');
+    v.className = 'pdf-ansicht'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', dokuName(d.name));
+    v.innerHTML = '<div class="pdf-kopf"><button class="knopf-rund" data-pdf="zu" aria-label="Schließen">✕</button><div class="wachsen pdf-titel">' + esc(dokuName(d.name)) + '<span class="pdf-seite"></span></div>' +
+      '<button class="knopf-rund" data-pdf="klein" aria-label="Verkleinern">−</button><button class="knopf-rund" data-pdf="gross" aria-label="Vergrößern">+</button></div>' +
+      '<div class="pdf-seiten"><div class="leer" style="color:#ddd">Wird geladen …</div></div>' +
+      '<div class="pdf-fuss"><button class="knopf klein-k" data-pdf="extern">Im PDF-Reader öffnen</button><button class="knopf haupt klein-k" data-pdf="senden">Senden</button></div>';
+    document.body.appendChild(v);
+    scrollSperre(true);
+    let datei = null, doc = null, zoom = 1, beob = null;
+    const seitenEl = v.querySelector('.pdf-seiten');
+    let aufgabe = null;
+    const schliessen = () => { if (beob) beob.disconnect(); try { if (aufgabe) aufgabe.destroy(); } catch (x) { /* egal */ } v.remove(); if (!S.modal) scrollSperre(false); window.removeEventListener('popstate', zuruecktaste); };
+    const zuruecktaste = () => schliessen();
+    const extern = () => { const u = URL.createObjectURL(datei); const w = window.open(u, '_blank'); if (!w) { const l = document.createElement('a'); l.href = u; l.download = datei.name; document.body.appendChild(l); l.click(); l.remove(); } setTimeout(() => URL.revokeObjectURL(u), 120000); };
+    async function zeichnen() {
+      if (beob) beob.disconnect();
+      seitenEl.innerHTML = '';
+      const breite = Math.min(seitenEl.clientWidth - 16, 900) * zoom;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      beob = new IntersectionObserver((eintraege) => eintraege.forEach(async (e) => {
+        if (!e.isIntersecting || e.target.dataset.fertig) return;
+        e.target.dataset.fertig = '1';
+        const seite = await doc.getPage(+e.target.dataset.nr);
+        const vp0 = seite.getViewport({ scale: 1 });
+        const vp = seite.getViewport({ scale: breite / vp0.width * dpr });
+        const c = e.target.querySelector('canvas');
+        c.width = vp.width; c.height = vp.height;
+        await seite.render({ canvasContext: c.getContext('2d'), viewport: vp, canvas: c }).promise;
+        e.target.classList.add('geladen');
+      }), { root: seitenEl, rootMargin: '600px 0px' });
+      for (let i = 1; i <= doc.numPages; i++) {
+        const seite = await doc.getPage(i);
+        const vp0 = seite.getViewport({ scale: 1 });
+        const box = document.createElement('div');
+        box.className = 'pdf-blatt'; box.dataset.nr = i;
+        box.style.width = breite + 'px'; box.style.height = (breite * vp0.height / vp0.width) + 'px';
+        box.innerHTML = '<canvas aria-label="Seite ' + i + '"></canvas>';
+        seitenEl.appendChild(box);
+        beob.observe(box);
+      }
+    }
+    seitenEl.addEventListener('scroll', () => {
+      if (!doc) return;
+      const b = Array.from(seitenEl.children); const mitte = seitenEl.scrollTop + seitenEl.clientHeight / 3;
+      const aktiv = b.findIndex((x) => x.offsetTop + x.offsetHeight > mitte);
+      v.querySelector('.pdf-seite').textContent = ' · Seite ' + (aktiv + 1) + ' von ' + doc.numPages;
+    }, { passive: true });
+    v.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-pdf]'); if (!k) return;
+      const a = k.dataset.pdf;
+      if (a === 'zu') { history.back(); return; }
+      if (!datei) return;
+      if (a === 'extern') extern();
+      if (a === 'senden') { if (navigator.canShare && navigator.canShare({ files: [datei] })) { try { await navigator.share({ files: [datei], title: dokuName(d.name) }); } catch (x) { /* abgebrochen */ } } else extern(); }
+      if ((a === 'gross' && zoom < 3) || (a === 'klein' && zoom > 1)) { const rel = seitenEl.scrollTop / Math.max(1, seitenEl.scrollHeight); zoom = a === 'gross' ? zoom + 0.5 : zoom - 0.5; await zeichnen(); seitenEl.scrollTop = rel * seitenEl.scrollHeight; }
+    });
+    // Zurück-Taste des Handys schließt die Ansicht
+    history.pushState({ pdf: 1 }, '', location.href);
+    window.addEventListener('popstate', zuruecktaste);
+    try {
+      datei = await dokuDatei(d);
+      try {
+        const lib = await pdfjsLaden();
+        aufgabe = lib.getDocument({ data: new Uint8Array(await datei.arrayBuffer()) });
+        doc = await aufgabe.promise;
+        await zeichnen();
+        v.querySelector('.pdf-seite').textContent = ' · ' + doc.numPages + ' Seiten';
+      } catch (x) {
+        seitenEl.innerHTML = '<div class="leer" style="color:#ddd">Die Anzeige in der App ist auf diesem Gerät nicht möglich. Mit „Im PDF-Reader öffnen“ geht es mit dem Programm des Handys.</div>';
+      }
+    } catch (e) {
+      seitenEl.innerHTML = '<div class="leer" style="color:#ddd">' + esc(e.message || String(e)) + '</div>';
+    }
+  }
+
+  // ── Anleitung der App ──────────────────────────────────────
+  const ANLEITUNG = [
+    ['Erste Schritte', [
+      ['Anmelden', 'Du bekommst vom Admin einen Einladungslink (48 Stunden gültig, nur einmal verwendbar). Link am Handy öffnen, eine 4-stellige PIN zweimal eingeben – fertig. Ab dann öffnest du die App mit dieser PIN. Nach 10 Minuten im Hintergrund fragt sie wieder danach.'],
+      ['Installieren', 'Android (Chrome): Menü ⋮ → „App installieren“. iPhone (Safari): Teilen → „Zum Home-Bildschirm“. Danach liegt die App wie jede andere am Startbildschirm. Am iPhone gehen Benachrichtigungen nur so.'],
+      ['Aufbau', 'Unten wechselst du zwischen Aktuell, Volontäre, Übung, Stunden, Aufgaben und Einstellungen. Oben rechts öffnet „?“ die Hilfe zur jeweiligen Seite, das kleine „i“ erklärt einzelne Bereiche.'],
+      ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt den Stand: grün = aktuell, gelb = Änderungen warten, grau = offline. Sobald Netz da ist, wird automatisch abgeglichen. Antippen gleicht sofort ab.']]],
+    ['Aktuell', [
+      ['Was ansteht', 'Oben steht die heutige Übung mit „Starten“ und „QR-Code“. Darunter alle Fristen der Volontäre – sortiert nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.'],
+      ['Zähler und Filter', '„überfällig · diese Woche · später“ antippen zeigt nur diese Punkte. Mit den Auswahllisten zeigst du nur einen Bereich oder sortierst nach Datum oder Person.'],
+      ['Direkt erledigen', 'Jede Karte hat passende Knöpfe: „WhatsApp“ öffnet eine fertige Erinnerung, „Erledigt ✓“ hakt ab, „Angemeldet ✓“ vermerkt die Kursanmeldung, „Termin zuweisen“ wählt aus dem Katalog.'],
+      ['Demnächst', 'Kommende Übungen, Kursbeginne, Abwesenheiten und wer länger nicht da war. Lässt sich zuklappen.']]],
+    ['Volontäre', [
+      ['Liste', 'Suche nach Namen, Filter „In Ausbildung“, „Interessenten“, „Offene Punkte“ (keiner aktiv = alle) und Sortierung nach Dringlichkeit, Name, Fortschritt, Eintritt oder Anwesenheit. Der Balken zeigt den Fortschritt, darunter der wichtigste offene Punkt.'],
+      ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen.'],
+      ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte).'],
+      ['Erinnern', '„Erinnern“ öffnet eine fertige Nachricht. Mehrere Punkte antippen ergibt eine gemeinsame Nachricht. Senden per WhatsApp oder SMS. „Plan schicken“ sendet alle Termine mit Anmeldeschluss.'],
+      ['Bearbeiten', 'Telefon, Kurz- und Langnotiz, Dienstnummer, Community-Eintritt und Abwesenheiten (Erinnerungen pausieren). „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie und löschen die Telefonnummer.'],
+      ['Historie', 'Unter Volontäre → Historie: Abgeschlossene und Ausgeschiedene nach Jahr, mit Wiederholungen und Kennzahlen.']]],
+    ['Übung', [
+      ['Anlegen', '„+ Übung“: Datum, Zeit, Thema, Kursleiter. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe. Bearbeiten und löschen über den Stift in der Übung.'],
+      ['Einladung und Zusagen', '„Einladung“ erstellt einen Text mit Link für die WhatsApp-Community. Volontäre wählen ihren Namen, bestätigen mit den letzten 3 Ziffern ihrer Handynummer und sagen zu oder ab – änderbar bis 30 Minuten nach Beginn. Im selben Fenster siehst du alle Antworten und erinnerst Offene einzeln. Am Vortag erinnert dich „Aktuell“ an die Erinnerung.'],
+      ['QR-Check-in', '„QR-Code“ zeigen oder ausdrucken. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste („Bestätigen“ oder „Alle bestätigen“). Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
+      ['Manuell eintragen', 'Person antippen = anwesend, danach unterschreibt sie mit dem Finger auf deinem Handy. Das Uhr-Symbol setzt eine abweichende Zeit.'],
+      ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. „PDF teilen“ erstellt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
+      ['Anwesenheitsverlauf', 'Wer bei den letzten 10 Übungen da war, Quote und Trend. Export als Tabelle.']]],
+    ['Stunden', [
+      ['Eintragen', '„+ Tätigkeit“: Datum, Von/Bis (Stunden rechnen sich selbst), was gemacht wurde und wer dabei war. Gemeinsame Tätigkeiten zählen für jede beteiligte Person.'],
+      ['Übermitteln', 'Pro Person „PDF“ → über Outlook senden → „versendet“ bestätigen. „Gemeinsam als ein PDF versenden“ fasst mehrere Personen zusammen. Der Haken markiert ohne PDF. Jeder kann für jeden übermitteln.'],
+      ['Statistik', '„Statistik ansehen“: Kennzahlen mit Vorjahresvergleich, Stunden pro Monat, Verlauf, Anteil je Person, Jahresvergleich und häufigste Tätigkeiten. Antippen zeigt genaue Werte.']]],
+    ['Aufgaben', [
+      ['Verteilen', '„+ Aufgabe“: was, für wen, bis wann, optional zu welcher Übung. Jeder kann jedem eine Aufgabe geben.'],
+      ['Übersicht', 'Oben die Zähler „für mich · vergeben · alle offen · erledigt“. Text antippen = bearbeiten, Kästchen = erledigt (mit „Rückgängig“). Neue Aufgaben werden beim Start und per Benachrichtigung gemeldet.']]],
+    ['Einstellungen', [
+      ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Morgens kommt eine Zusammenfassung, wenn etwas ansteht, neue Aufgaben sofort. „Test senden“ prüft die Zustellung.'],
+      ['Nachrichtenvorlagen', 'Alle Texte für Erinnerungen, Einladungen und den Ausbildungsplan anpassen. {Vorname} usw. werden beim Senden ersetzt.'],
+      ['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit Anmeldeschluss. Antippen = bearbeiten, vergangene Termine über den Link unten einblenden.'],
+      ['Verlauf', 'Jede Änderung mit Zeit und Person, Feldänderungen lassen sich zurücksetzen.'],
+      ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin, Übungsleiter, Ortsstellenleitung (nur lesen).'],
+      ['Dokumente / Anleitungen', 'Leitfaden und Anleitungen für Volontäre: antippen zeigt das PDF direkt in der App (mit + und − zoomen), „Senden“ gibt es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys.'],
+      ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
+      ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.']]],
+    ['Häufige Fragen', [
+      ['Die App zeigt eine alte Version', 'App ganz schließen (aus der Übersicht wischen) und neu öffnen. Die Version steht unter Einstellungen → Versionen.'],
+      ['Oben steht „Fehler beim Abgleich“ oder lange „offline“', 'Internet prüfen und den Punkt oben antippen. Bleibt es so, dem Admin Bescheid geben – deine Einträge bleiben am Handy gespeichert.'],
+      ['PIN vergessen', 'Nach drei Fehlversuchen „Gerät abmelden“ wählen und beim Admin eine neue Einladung holen.'],
+      ['Handy verloren', 'Admin sperrt die Person unter Nutzerkonten. Danach neu einladen.'],
+      ['Eine Änderung war falsch', 'Status und Felder direkt korrigieren, Abhaken nochmal antippen, oder im Verlauf „Zurücksetzen“.']]],
+  ];
+  function seiteAnleitung() {
+    const q = (S.anlSuche || '').toLowerCase();
+    let h = kopf('Anleitung der App', 'Version ' + APP_VERSION, { zurueck: '#/mehr' }) + '<main class="inhalt">' +
+      '<label class="suche" style="margin:0">' + ICON.lupe + '<input type="search" id="anl-suche" placeholder="In der Anleitung suchen" aria-label="In der Anleitung suchen" value="' + esc(S.anlSuche || '') + '"></label>' +
+      '<div id="anl-inhalt">' + anleitungHtml(q) + '</div></main>' + leiste('mehr');
+    return h;
+  }
+  function anleitungHtml(q) {
+    let h = '', treffer = 0;
+    if (!q) h += '<div class="auswahl inhaltsverz">' + ANLEITUNG.map((k, i) => '<a class="chip" href="#/anleitung" data-act="anl-sprung" data-i="' + i + '">' + esc(k[0]) + '</a>').join('') + '</div>';
+    ANLEITUNG.forEach((k, i) => {
+      const punkte = k[1].filter((p) => !q || (k[0] + ' ' + p[0] + ' ' + p[1]).toLowerCase().indexOf(q) >= 0);
+      if (!punkte.length) return;
+      treffer += punkte.length;
+      h += '<details class="anl" id="anl-' + i + '"' + (q ? ' open' : '') + '><summary>' + esc(k[0]) + '<span class="klein">' + punkte.length + '</span></summary>' +
+        punkte.map((p) => '<div class="anl-punkt"><div class="fett">' + esc(p[0]) + '</div><div>' + esc(p[1]) + '</div></div>').join('') + '</details>';
+    });
+    if (q && !treffer) h += '<div class="leer">Nichts gefunden.</div>';
     return h;
   }
 
@@ -1266,8 +1730,8 @@
     const d = D();
     switch (m.typ) {
       case 'hint': return fenster('Hinweis', '<p style="margin:0;font-size:1.05rem">' + esc(m.text) + '</p><button class="knopf" data-act="fenster-zu">OK</button>');
-      case 'hilfe': return fenster('Anleitung', hilfeHtml(m.bereich));
-      case 'neu': return fenster('Neu in Version ' + APP_VERSION, '<ul style="margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:0.5rem">' + NEU_IN_VERSION.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul><button class="knopf haupt" data-act="fenster-zu">Verstanden</button>');
+      case 'hilfe': return fenster('Hilfe', hilfeHtml(m.bereich));
+      case 'neu': return fenster('Neu in Version ' + APP_VERSION, '<ul style="margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:0.5rem">' + NEU_IN_VERSION.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul><div class="knopfreihe"><button class="knopf haupt" data-act="fenster-zu">Verstanden</button><a class="knopf" href="#/versionen">Alle Versionen</a></div>');
       case 'person': {
         const p = m.id ? person(m.id) : { Status: 'Interessent' };
         return fenster(m.id ? 'Person bearbeiten' : 'Neue Person', '<form data-form="person" style="display:flex;flex-direction:column;gap:0.75rem">' +
@@ -1347,7 +1811,8 @@
         const a = m.id ? S.idx.abend[m.id] : { Datum: heute(), Von: einstellung('Uebungsabend_Von', '18:00'), Bis: einstellung('Uebungsabend_Bis', '20:00'), Kursleiter: S.auth.ich.Name };
         return fenster(m.id ? 'Übung bearbeiten' : 'Neue Übung', '<form data-form="abend" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', a.Datum, 'date', 'required') +
           '<div class="felder2">' + feld('Von', 'Von', a.Von, 'time') + feld('Bis', 'Bis', a.Bis, 'time') + '</div>' + feld('Thema', 'Thema', a.Thema, 'text', 'placeholder="z. B. Reanimation"') +
-          auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
+          auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) + '<button class="knopf haupt breit" type="submit">Speichern</button>' +
+          (m.id ? '<button class="dezent" type="button" data-act="abend-loeschen" data-id="' + esc(m.id) + '">Übung löschen</button>' : '') + '</form>');
       }
       case 'zeit': {
         const w = d.Anwesenheiten.find((x) => x.ID === m.wid);
@@ -1431,6 +1896,7 @@
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
       ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
       ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
+    statistik: [['Statistik', 'Wähle oben Jahr und Person. Die Kennzahlen zeigen Summe, Durchschnitt pro Monat, Anzahl Tätigkeiten und den Anteil gemeinsamer Tätigkeiten, dazu der Vergleich zum Vorjahr im gleichen Zeitraum.'], ['Diagramme', 'Balken und Linien antippen zeigt die genauen Werte. Gemeinsame Tätigkeiten zählen für jede beteiligte Person. Unter „Als Tabelle“ stehen alle Werte pro Monat.']],
     vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.']],
     stunden: [['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
     aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Zahl am Symbol unten zeigt deine offenen Aufgaben. Die Zähler oben wechseln zwischen „für mich“, „vergeben“, „alle offen“ und „erledigt“.'], ['Neue Aufgaben', 'Hat dir seit dem letzten Öffnen jemand eine Aufgabe zugewiesen, zeigt die App beim Start kurz, was und von wem.'], ['Bearbeiten', 'Tippe auf den Text einer Aufgabe, um sie zu ändern oder neu zu verteilen. Das Kästchen links hakt sie ab.']],
@@ -1438,12 +1904,24 @@
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
     nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.']],
-    mehr: [['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
+    dokumente: [['Dokumente', 'Hier liegen der Leitfaden und die Anleitungen für Volontäre. „Öffnen“ zeigt das PDF, „Senden“ gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin ersetzt die PDF in Google Drive im Ordner „Dokumente“ – die App zeigt dann automatisch den neuen Stand.']],
+    mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
+  // Welches Kapitel der App-Anleitung gehört zu welchem Bereich
+  const HILFE_KAPITEL = { allgemein: 'Erste Schritte', aktuell: 'Aktuell', volontaere: 'Volontäre', person: 'Volontäre', historie: 'Volontäre', abend: 'Übung', anwesenheit: 'Übung',
+    stunden: 'Stunden', statistik: 'Stunden', aufgaben: 'Aufgaben', mehr: 'Einstellungen', termine: 'Einstellungen', nutzer: 'Einstellungen', verlauf: 'Einstellungen', vorlagen: 'Einstellungen', dokumente: 'Einstellungen' };
   function hilfeHtml(bereich) {
-    const teile = (HILFE[bereich] || []).concat(bereich !== 'allgemein' ? HILFE.allgemein : []);
-    return teile.map((t) => '<div class="karte"><div class="fett">' + esc(t[0]) + '</div><div>' + esc(t[1]) + '</div></div>').join('') + '<div class="klein">Version ' + APP_VERSION + '</div><button class="knopf" data-act="fenster-zu">Schließen</button>';
+    const m = S.modal || {};
+    let k = m.kapitel !== undefined ? m.kapitel : ANLEITUNG.findIndex((x) => x[0] === (HILFE_KAPITEL[bereich] || 'Erste Schritte'));
+    if (k < 0) k = 0;
+    const kap = ANLEITUNG[k];
+    const eigen = m.kapitel === undefined && HILFE[bereich] && ['person', 'historie', 'anwesenheit', 'statistik', 'termine', 'nutzer', 'verlauf', 'vorlagen', 'dokumente'].indexOf(bereich) >= 0 ? HILFE[bereich] : [];
+    return (eigen.length ? '<div class="abschnitt" style="margin-top:0">Diese Seite</div>' + eigen.map((t) => '<div class="karte"><div class="fett">' + esc(t[0]) + '</div><div>' + esc(t[1]) + '</div></div>').join('') : '') +
+      '<div class="abschnitt"' + (eigen.length ? '' : ' style="margin-top:0"') + '>Anleitung · ' + esc(kap[0]) + '</div><div class="karte" style="gap:0;padding:0">' + kap[1].map((p) => '<div class="anl-punkt" style="padding-top:0.8rem"><div class="fett">' + esc(p[0]) + '</div><div>' + esc(p[1]) + '</div></div>').join('') + '</div>' +
+      '<div class="klein">Weitere Kapitel:</div><div class="auswahl">' + ANLEITUNG.map((x, i) => (i === k ? '' : '<button class="chip" data-act="hilfe-kapitel" data-k="' + i + '">' + esc(x[0]) + '</button>')).join('') + '</div>' +
+      '<div class="knopfreihe"><a class="knopf" href="#/anleitung">Ganze Anleitung</a><button class="knopf haupt" data-act="fenster-zu">Schließen</button></div><div class="klein" style="text-align:center">Version ' + APP_VERSION + '</div>';
   }
+
   // Aufgaben, die mir seit dem letzten Start zugewiesen wurden
   function neueAufgabenPruefen() {
     if (!S.auth || S.pub) return;
@@ -1821,6 +2299,7 @@
     },
     abgleich: () => { if (!navigator.onLine) toast('Kein Internet. Änderungen bleiben am Handy gespeichert.'); abgleich(); },
     hilfe: (el) => { S.modal = { typ: 'hilfe', bereich: el.dataset.bereich || 'allgemein' }; render(); },
+    'hilfe-kapitel': (el) => { S.modal = { typ: 'hilfe', bereich: S.modal.bereich, kapitel: +el.dataset.k }; render(); const f = document.querySelector('.fenster'); if (f) f.scrollTop = 0; },
     hint: (el) => { S.modal = { typ: 'hint', text: el.dataset.text }; render(); },
     'neu-in-version': () => { S.modal = { typ: 'neu' }; render(); },
     'fenster-zu': () => {
@@ -1861,6 +2340,17 @@
     'senden-sms': (el) => { const p = person(el.dataset.id); const t = document.getElementById('erinnern-text').value; const l = smsLink(p, t); if (l) location.href = l; else toast('Keine Telefonnummer hinterlegt.'); },
     'abend-neu': () => { S.modal = { typ: 'abend' }; render(); },
     'abend-bearbeiten': (el) => { S.modal = { typ: 'abend', id: el.dataset.id }; render(); },
+    'abend-loeschen': (el) => {
+      const a = S.idx.abend[el.dataset.id]; if (!a) return;
+      const ws = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID);
+      const frage = 'Übung vom ' + lang(a.Datum) + (a.Thema ? ' (' + a.Thema + ')' : '') + ' löschen?' +
+        (ws.length ? '\n\nDabei werden auch ' + ws.length + ' Anwesenheit(en) samt Unterschrift entfernt.' : '') + (a.Exportiert_am ? '\n\nAchtung: Die Anwesenheitsliste wurde bereits versendet.' : '');
+      if (!confirm(frage)) return;
+      ws.forEach((w) => aendern('Anwesenheiten', { ID: w.ID }, 'delete'));
+      aendern('Uebungsabende', { ID: a.ID }, 'delete');
+      S.modal = null; toast('Übung gelöscht.');
+      if (route()[0] === 'abend' && route()[1]) location.hash = '#/abend'; else render();
+    },
     anwesend: (el, e) => {
       const innen = e.target.closest('button');
       if (innen && innen !== el) return;
@@ -1927,6 +2417,33 @@
         toast(r.gesendet ? 'Test gesendet. Die Benachrichtigung kommt in wenigen Sekunden.' : 'Kein Gerät erreicht. Bitte aus- und wieder einschalten.');
       } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
     },
+    'doku-neu': () => { dokuListeLaden(); toast('Wird aktualisiert …', null, null, 'dezent'); },
+    'doku-ansehen': (el) => { const d = (S.doku.liste || []).find((x) => x.id === el.dataset.id); if (d) dokuAnsehen(d); },
+    'doku-oeffnen': async (el) => {
+      const d = (S.doku.liste || []).find((x) => x.id === el.dataset.id); if (!d) return;
+      toast('Wird geöffnet …', null, null, 'dezent');
+      try {
+        const f = await dokuDatei(d);
+        const u = URL.createObjectURL(f);
+        const w = window.open(u, '_blank');
+        if (!w) { const l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); }
+        setTimeout(() => URL.revokeObjectURL(u), 120000);
+      } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
+    },
+    'doku-senden': async (el) => {
+      const d = (S.doku.liste || []).find((x) => x.id === el.dataset.id); if (!d) return;
+      toast('Wird vorbereitet …', null, null, 'dezent');
+      try {
+        const f = await dokuDatei(d);
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          try { await navigator.share({ files: [f], title: dokuName(d.name) }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+        } else {
+          const u = URL.createObjectURL(f); const l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove();
+          toast('Gespeichert. Teilen wird von diesem Browser nicht unterstützt.');
+        }
+      } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
+    },
+    'anl-sprung': (el, e) => { e.preventDefault(); const d = document.getElementById('anl-' + el.dataset.i); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
     'termine-alle': () => { S.termineAlle = !S.termineAlle; render(); },
     'vorlage-bearbeiten': (el) => { S.modal = { typ: 'vorlage', anlass: el.dataset.anlass }; render(); },
     'vorlage-standard': () => { const st = VORLAGEN_STANDARD.find((x) => x[1] === S.modal.anlass); const ta = document.querySelector('form[data-form="vorlage"] textarea'); if (ta && st) ta.value = st[2]; },
@@ -2113,6 +2630,9 @@
 
   // ── Ereignisse ──────────────────────────────────────────────
   $app.addEventListener('click', (e) => {
+    const tip = e.target.closest && e.target.closest('[data-tip]');
+    if (tip) { tipZeigen(tip, e.clientX, e.clientY); return; }
+    tipWeg();
     const el = e.target.closest('[data-act]');
     if (!el || !$app.contains(el)) return;
     const fn = AKTION[el.dataset.act];
@@ -2144,6 +2664,8 @@
       e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 3); S.pub.ziffern = e.target.value;
     } else if (e.target.id === 'pub-kommentar') {
       S.pub.kommentar = e.target.value;
+    } else if (e.target.id === 'anl-suche') {
+      S.anlSuche = e.target.value; const c = document.getElementById('anl-inhalt'); if (c) c.innerHTML = anleitungHtml(S.anlSuche.toLowerCase());
     } else if (e.target.id === 'erinnern-text' && S.modal) {
       S.modal.text = e.target.value;
     } else if (e.target.id === 'teilen-text' && S.modal) {
@@ -2188,12 +2710,17 @@
     'akt-bereich': (v) => { const E = aktEinstellung(); E.bereich = v; speichere('volo.akt', E); S.aktAlle = false; },
     'akt-sort': (v) => { const E = aktEinstellung(); E.sort = v; speichere('volo.akt', E); },
     'v-sort': (v) => { S.vSort = v; speichere('volo.vsort', v); },
+    'stat-jahr': (v) => { S.statJahr = v; },
+    'stat-person': (v) => { S.statPerson = v; },
   };
   $app.addEventListener('change', (e) => {
     const k = e.target.dataset && e.target.dataset.wahl;
     if (k && WAHL[k]) { WAHL[k](e.target.value); render(); }
   });
   $app.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.merk) speichere(d.dataset.merk, d.open); }, true);
+  $app.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const tip = e.target.closest && e.target.closest('[data-tip]'); if (tip) tipZeigen(tip, e.clientX, e.clientY); else tipWeg(); });
+  window.addEventListener('scroll', tipWeg, { passive: true });
+  window.addEventListener('hashchange', tipWeg);
   window.addEventListener('online', () => { S.online = true; abgleich(); });
   window.addEventListener('offline', () => { S.online = false; render(); });
   let versteckt = 0;
