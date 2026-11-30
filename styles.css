@@ -231,3 +231,18 @@ details.aufklapp:not([open]) > summary::after { content: '▸'; }
 .leiste { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-left: 0.1rem; padding-right: 0.1rem; }
 .leiste a { font-size: 0.66rem; letter-spacing: -0.02em; }
 .leiste a .sym { width: 2.8rem; }
+
+/* 0.4.1 */
+.zaehler { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.zaehler button { flex: 1; min-width: 0; border: 1.5px solid transparent; background: var(--weiss); border-radius: 0.7rem; padding: 0.35rem 0.4rem; min-height: 2.5rem; font: inherit; font-size: 0.8rem; color: var(--grau); cursor: pointer; white-space: nowrap; }
+.zaehler button b { font-size: 1.05rem; margin-right: 0.15rem; }
+.zaehler .z-miss b { color: var(--rot-text); } .zaehler .z-due b { color: var(--gelb); } .zaehler .z-reg b { color: var(--blau); } .zaehler .z-ok b { color: var(--gruen); } .zaehler .z-open b { color: var(--tinte); }
+.zaehler button.an { border-color: var(--tinte); color: var(--tinte); font-weight: 600; }
+.zaehler button.an.z-miss { border-color: var(--rot-text); background: var(--rot-hell); }
+.zaehler button.an.z-due { border-color: var(--gelb); background: var(--gelb-hell); }
+.zaehler.vier button { font-size: 0.75rem; padding: 0.35rem 0.2rem; }
+.wahlzeile { display: flex; gap: 0.5rem; }
+.wahl { flex: 1; min-width: 0; position: relative; }
+.wahl select { width: 100%; min-height: 2.6rem; border: 1.5px solid #C4C4C4; border-radius: 0.75rem; background: var(--weiss); font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--tinte); padding: 0 2rem 0 0.75rem; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
+.wahl::after { content: '▾'; position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--grau); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
