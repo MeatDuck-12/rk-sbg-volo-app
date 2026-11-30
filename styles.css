@@ -195,3 +195,12 @@ button, a, .anw, label.chip, .liste-eintrag { transition: transform 0.12s ease, 
 .kompakt-fort .balken span { display: block; height: 100%; }
 .karte.kompakt .naechster { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip { min-height: 2.3rem; }
+
+/* 0.3.2 */
+.fenster { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ueberlagerung { overscroll-behavior: contain; touch-action: pan-y; }
+.segment button.an.s-angemeldet { background: var(--blau-hell); color: var(--blau); box-shadow: inset 0 0 0 1.5px var(--blau); }
+.segment button.an.s-teilgenommen, .segment button.an.s-bestanden { background: var(--gruen-hell); color: var(--gruen); box-shadow: inset 0 0 0 1.5px var(--gruen); }
+.segment button.an.s-nicht-bestanden, .segment button.an.s-verpasst { background: var(--rot-hell); color: var(--rot-text); box-shadow: inset 0 0 0 1.5px var(--rot-text); }
+label.chip { display: inline-flex; align-items: center; gap: 0.45rem; }
+.feld label.chip input[type="checkbox"], .feld label.chip input[type="radio"], label.chip input[type="checkbox"], label.chip input[type="radio"] { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; padding: 0; flex: none; border: 0; }
