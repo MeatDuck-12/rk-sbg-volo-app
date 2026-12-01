@@ -187,7 +187,7 @@ button, a, .anw, label.chip, .liste-eintrag { transition: transform 0.12s ease, 
 .kompakt-link { flex: 1; min-width: 0; text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 0.2rem; }
 .kompakt-oben { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .kompakt-oben .gross { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 60%; }
-.kompakt-bem { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kompakt-bem { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kompakt-oben .pill { flex: none; min-height: 1.4rem; font-size: 0.72rem; }
 .kompakt-oben .pill + .kompakt-fort, .kompakt-oben .gross + .kompakt-fort { margin-left: auto; }
 .kompakt-fort { margin-left: auto; flex: none; display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 700; color: var(--grau); }
@@ -378,3 +378,11 @@ main.inhalt .fett, main.inhalt .gross, main.inhalt .klein, .fenster .fett { over
 .auswahl-leiste .dezent:disabled { opacity: 0.35; text-decoration: none; cursor: default; }
 .auswahl-leiste > span { white-space: nowrap; }
 .auswahl-leiste .dezent { font-weight: 500; }
+/* 0.8.0 Bericht */
+.karte.bericht h2 { font-size: 1rem; margin: 0.4rem 0 0.1rem; color: var(--rot-text); }
+.karte.bericht table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.karte.bericht td, .karte.bericht th { padding: 0.3rem 0.25rem; border-bottom: 1px solid #EEE; text-align: left; }
+.karte.bericht .r { text-align: right; }
+.karte.bericht .kz td:last-child { text-align: right; }
+.karte.bericht { overflow-x: auto; }
+.karte.bericht .liste th { font-size: 0.8rem; color: var(--grau); }

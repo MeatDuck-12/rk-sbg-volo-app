@@ -4,16 +4,25 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.6.2';
+  const APP_VERSION = '0.8.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
-    { v: '0.6.2', datum: '2026-11-30', punkte: [
+    { v: '0.8.0', datum: '2026-12-01', punkte: [
+      'Neue Rolle „Support“: Übungen anlegen und ausschicken, Anwesenheit, Aufgaben und eigene Stunden – Volontärsdaten bleiben unverändert.',
+      'Rollen klar getrennt: Hospitant schaut nur zu, Ortsstellenleitung bekommt zusätzlich den Bericht.',
+      'Bericht (Einstellungen → Bericht): Jahresübersicht zu Volontären, Kursen, Prüfungen, Übungen und Stunden des Teams, als PDF teilbar.',
+      'Stunden aus Übungen: Beim Bearbeiten einer Übung wählst du, wer vom Team dabei war. Diese Stunden zählen in Monatsübersicht, PDF und Statistik mit.',
+      'Abgelehnte Änderungen blockieren den Abgleich nicht mehr.'] },
+    { v: '0.7.1', datum: '2026-12-01', punkte: [
+      'Volontäre: Die Kurzinfo steht jetzt in einer eigenen Zeile unter dem Namen und wird auch bei Interessenten und Abwesenden angezeigt.'] },
+    { v: '0.7.0', datum: '2026-11-30', punkte: [
       'Nutzerkonten lassen sich jetzt auch löschen, nicht nur sperren, und die Rolle nachträglich ändern.',
       'Neue Rolle „Hospitant“ für neue Team-Kollegen: sieht alles und schaut mit, ändert nichts.',
       'Einladung mit Installationsanleitung für iPhone und Android; der Code lässt sich auch direkt in der App eingeben.',
       'Die Zahl bei „Aktuell“ in der unteren Leiste wird wieder vollständig angezeigt.',
       'Neues App-Symbol: gleiches Logo wie die Volo-Doks-App, mit Personen statt Dokument.',
       'Aufgaben löschen ohne Rückfrage, dafür mit „Rückgängig“.',
+      'Abwesenheit direkt auf der Personenkarte bearbeiten oder entfernen (auch unter „Bearbeiten“).',
       'Einheitlicher Stil: Bearbeiten durch Antippen der Zeile (Stift als Hinweis), Rückfragen im App-Fenster, Löschen immer in roter Schrift und mit „Rückgängig“, Filter überall als Auswahllisten.',
       'Getestet mit absichtlicher Fehlbedienung: Eingaben bleiben bei Hinweisen erhalten, Doppeltipp löst nichts darunter aus, schmale Handys mit großer Schrift laufen nicht mehr über.',
       'Meldungen einheitlich und gut lesbar: Bestätigungen hell, Hinweise gelb, mit „Rückgängig“ hell mit Knopf.',
@@ -217,18 +226,25 @@
 
   // Rollen: wer darf was. „Nur ansehen“-Rollen sehen alles, ändern aber nichts.
   const ROLLEN = [
-    ['Admin', 'Alles, auch Nutzerkonten verwalten'],
-    ['Übungsleiter', 'Alles eintragen und ändern'],
-    ['Hospitant', 'Neu im Team: sieht alles und schaut mit, ändert nichts'],
-    ['Ortsstellenleitung', 'Überblick: sieht alles, ändert nichts'],
+    ['Admin', 'Alles, dazu Nutzerkonten verwalten'],
+    ['Übungsleiter', 'Kursleitung: alles eintragen und ändern'],
+    ['Support', 'Mitglied im Team: Übungen anlegen und ausschicken, Anwesenheit, Aufgaben, eigene Stunden. Keine Volontärsdaten ändern'],
+    ['Hospitant', 'Neu im Team: sieht alles und schaut zu, ändert nichts'],
+    ['Ortsstellenleitung', 'Sieht alles und bekommt Berichte, ändert nichts'],
   ];
   const NUR_LESEN = ['Ortsstellenleitung', 'Hospitant'];
+  // Was jede Rolle schreiben darf ('*' = alles); die Schnittstelle prüft dasselbe noch einmal
+  const RECHTE = { Admin: '*', 'Übungsleiter': '*', Support: ['Uebungsabende', 'Anwesenheiten', 'Zusagen', 'Aufgaben', 'Taetigkeiten', 'Taetigkeit_Personen'] };
+  const BEREICH_BLATT = { uebung: 'Uebungsabende', aufgaben: 'Aufgaben', stunden: 'Taetigkeiten' };
   function rollenText(r) { const x = ROLLEN.find((y) => y[0] === r); return x ? x[1] : ''; }
-  function kannSchreiben() { return S.auth && NUR_LESEN.indexOf(S.auth.ich.Rolle) < 0; }
+  function darfBlatt(b) { const r = S.auth && RECHTE[S.auth.ich.Rolle]; return r === '*' || (!!r && r.indexOf(b) >= 0); }
+  // Ohne Bereich = Volontärs- und Stammdaten (nur Admin und Übungsleiter)
+  function kannSchreiben(bereich) { if (!S.auth) return false; if (RECHTE[S.auth.ich.Rolle] === '*') return true; return !!bereich && darfBlatt(BEREICH_BLATT[bereich]); }
+  function darfBericht() { return S.auth && ['Admin', 'Übungsleiter', 'Ortsstellenleitung'].indexOf(S.auth.ich.Rolle) >= 0; }
   function istAdmin() { return S.auth && S.auth.ich.Rolle === 'Admin'; }
 
   function aendern(blatt, row, typ) {
-    if (!kannSchreiben()) { toast('Deine Rolle darf nur lesen.'); return false; }
+    if (!darfBlatt(blatt)) { toast('Das darf deine Rolle nicht ändern.'); return false; }
     const op = { opId: uid('op'), typ: typ || 'upsert', blatt: blatt, row: row, ts: jetztIso() };
     S.queue.push(op);
     speichere(LS.queue, S.queue);
@@ -258,7 +274,7 @@
   function zeilenKopie(blatt, rows) { return rows.map((r) => [blatt, Object.assign({}, r)]); }
   function wiederherstellen(kopien) { kopien.forEach(([b, r]) => aendern(b, r)); render(); }
   function signaturSpeichern(anwesenheitId, dataUrl) {
-    if (!kannSchreiben()) return;
+    if (!darfBlatt('Anwesenheiten')) return;
     S.queue.push({ opId: uid('op'), typ: 'signatur', anwesenheitId: anwesenheitId, dataUrl: dataUrl, ts: jetztIso() });
     speichere(LS.queue, S.queue);
     aufbauen();
@@ -614,6 +630,7 @@
         case 'anwesenheit': html = seiteAnwesenheit(); break;
         case 'vorlagen': html = seiteVorlagen(); break;
         case 'statistik': html = seiteStatistik(); break;
+        case 'bericht': html = seiteBericht(); break;
         case 'dokumente': html = seiteDokumente(); break;
         case 'anleitung': html = seiteAnleitung(); break;
         case 'versionen': html = seiteVersionen(); break;
@@ -846,10 +863,10 @@
     const an = a.An_Nutzer && a.An_Nutzer !== S.auth.ich.ID ? 'für ' + nutzerName(a.An_Nutzer) : '';
     return '<div class="karte" style="flex-direction:row;align-items:center;gap:0.75rem">' +
       '<button class="haken ' + (a.Erledigt_am ? 'an' : '') + '" data-act="aufgabe-erledigt" data-id="' + a.ID + '" aria-label="' + (a.Erledigt_am ? 'Als offen markieren' : 'Als erledigt markieren') + '">' + (a.Erledigt_am ? '✓' : '') + '</button>' +
-      '<' + (kannSchreiben() ? 'button data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" class="wachsen text-knopf"' : 'div class="wachsen"') + '><div class="fett" style="' + (a.Erledigt_am ? 'text-decoration:line-through;color:#555' : '') + '">' + esc(a.Titel) + '</div>' +
+      '<' + (kannSchreiben('aufgaben') ? 'button data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" class="wachsen text-knopf"' : 'div class="wachsen"') + '><div class="fett" style="' + (a.Erledigt_am ? 'text-decoration:line-through;color:#555' : '') + '">' + esc(a.Titel) + '</div>' +
       '<div class="klein">' + esc([von, an].filter(Boolean).join(' · ') + faellig) + (a.Erledigt_am ? ' · erledigt ' + kurz(a.Erledigt_am) + (a.Erledigt_von ? ' von ' + esc(a.Erledigt_von) : '') : '') + '</div>' +
-      (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D;margin-top:0.2rem">' + esc(a.Beschreibung) + '</div>' : '') + (a.Abend_ID && S.idx.abend[a.Abend_ID] ? '<div class="klein">zur Übung ' + kurz(S.idx.abend[a.Abend_ID].Datum) + '</div>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>' +
-      (a.Faellig_am && !a.Erledigt_am && a.Faellig_am < heute() ? pill('miss', 'überfällig') : '') + (kannSchreiben() ? '<button class="stift-knopf" data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" aria-label="Aufgabe bearbeiten">' + ICON.stift + '</button>' : '') + '</div>';
+      (a.Beschreibung ? '<div class="klein" style="color:#3D3D3D;margin-top:0.2rem">' + esc(a.Beschreibung) + '</div>' : '') + (a.Abend_ID && S.idx.abend[a.Abend_ID] ? '<div class="klein">zur Übung ' + kurz(S.idx.abend[a.Abend_ID].Datum) + '</div>' : '') + '</' + (kannSchreiben('aufgaben') ? 'button' : 'div') + '>' +
+      (a.Faellig_am && !a.Erledigt_am && a.Faellig_am < heute() ? pill('miss', 'überfällig') : '') + (kannSchreiben('aufgaben') ? '<button class="stift-knopf" data-act="aufgabe-bearbeiten" data-id="' + a.ID + '" aria-label="Aufgabe bearbeiten">' + ICON.stift + '</button>' : '') + '</div>';
   }
 
   // ── Volontäre ───────────────────────────────────────────────
@@ -905,8 +922,10 @@
       const prozent = pk.length ? Math.round(done / pk.length * 100) : 0;
       h += '<div class="karte kompakt"><a href="#/person/' + p.ID + '" class="kompakt-link">' +
         '<div class="kompakt-oben"><span class="gross">' + esc(name(p)) + '</span>' +
-        (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">Interessent</span>' : '<span class="klein kompakt-bem">' + esc(p.Bemerkung_kurz || '') + '</span>') +
+        (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">Interessent</span>' : '') +
         '<span class="kompakt-fort" aria-label="' + done + ' von ' + pk.length + ' erledigt"><span class="balken"><span style="width:' + prozent + '%;background:' + farbe + '"></span></span>' + done + '/' + pk.length + '</span></div>' +
+        // Kurzinfo in eigener Zeile unter dem Namen, damit sie nicht untergeht
+        (p.Bemerkung_kurz ? '<div class="klein kompakt-bem">' + esc(p.Bemerkung_kurz) + '</div>' : '') +
         '<div class="t-' + n.st + ' naechster"><span aria-hidden="true">' + SYM[n.st] + '</span> ' + esc(n.text) + '</div></a>' +
         (wa ? '<a class="rund-icon" style="background:#E3F2E7" href="' + wa + '" target="_blank" rel="noopener" aria-label="' + esc(p.Vorname) + ' per WhatsApp erinnern">' + ICON.wa + '</a>' : '') + '</div>';
     });
@@ -926,7 +945,10 @@
       (wa ? '<button class="knopf gruen" data-act="erinnern" data-id="' + p.ID + '">' + ICON.wa.replace('<svg', '<svg width="20" height="20"') + 'Erinnern</button>' : '') +
       (p.Status === 'In Ausbildung' && telefonWa(p.Telefon) ? '<button class="knopf" data-act="plan" data-id="' + p.ID + '">Plan schicken</button>' : '') +
       (schreib ? '<button class="knopf" data-act="person-bearbeiten" data-id="' + p.ID + '">' + ICON.stift.replace('<svg', '<svg width="20" height="20"') + 'Bearbeiten</button>' : '') + '</div>';
-    if (abwesend(p) || (p.Abwesend_von && p.Abwesend_von > heute())) h += '<div class="hinweis-box">Abwesend ' + lang(p.Abwesend_von) + ' bis ' + lang(p.Abwesend_bis) + (p.Abwesend_Grund ? ' · ' + esc(p.Abwesend_Grund) : '') + '. Erinnerungen sind in dieser Zeit pausiert.</div>';
+    if (abwesend(p) || (p.Abwesend_von && p.Abwesend_von > heute())) {
+      h += '<div class="hinweis-box"><div>Abwesend ' + lang(p.Abwesend_von) + ' bis ' + lang(p.Abwesend_bis) + (p.Abwesend_Grund ? ' · ' + esc(p.Abwesend_Grund) : '') + '. Erinnerungen sind in dieser Zeit pausiert.</div>' +
+        (schreib ? '<div style="display:flex;gap:1rem;margin-top:0.2rem"><button class="dezent mini-link" data-act="abw-bearbeiten" data-id="' + p.ID + '">Bearbeiten</button><button class="dezent mini-link loeschen-link" data-act="abw-entfernen" data-id="' + p.ID + '">Entfernen</button></div>' : '') + '</div>';
+    }
     if (p.Status === 'Abgeschlossen' || p.Status === 'Ausgeschieden') {
       h += '<div class="karte ' + (p.Status === 'Abgeschlossen' ? 'gruen' : '') + '"><div class="fett">' + esc(p.Status) + ' am ' + lang(p.Ende_am) + '</div>' +
         (p.Ende_Grund ? '<div>Grund: ' + esc(p.Ende_Grund) + (p.Ende_Kommentar ? ' · ' + esc(p.Ende_Kommentar) : '') + '</div>' : '') +
@@ -1114,7 +1136,7 @@
     const zs = zusageZahlen(a.ID);
     return '<div class="karte heute-karte"><div class="zeile"><div class="datum-box rot"><span>HEUTE</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
       '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (n ? n + ' anwesend' : zs.ja + ' zugesagt') + '</div></div>' + (a.Abgeschlossen_am ? pill('ok', 'abgeschlossen') : '') + '</div>' +
-      (a.Abgeschlossen_am ? '' : '<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben() ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
+      (a.Abgeschlossen_am ? '' : '<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben('uebung') ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
   }
   function seiteAbende() {
     const ab = D().Uebungsabende.slice().sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
@@ -1122,7 +1144,7 @@
     const kommend = ab.filter((a) => a.Datum > heute()).reverse();
     const vergangen = ab.filter((a) => a.Datum < heute());
     let h = kopf('Übungen', '', { hilfe: 'abend' }) + '<main class="inhalt">' +
-      '<div class="knopfreihe">' + (kannSchreiben() ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
+      '<div class="knopfreihe">' + (kannSchreiben('uebung') ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
     const ausw = S.abendAuswahl;
     const zeile = (a) => {
       const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
@@ -1135,18 +1157,18 @@
     if (ausw) {
       h += '<div class="auswahl-leiste"><span class="wachsen">' + ausw.size + ' ausgewählt</span><button class="dezent mini-link" data-act="abend-alle-vergangen">Alle vergangenen</button>' +
         '<button class="dezent mini-link loeschen-link" data-act="abende-loeschen"' + (ausw.size ? '' : ' disabled') + '>Löschen</button><button class="dezent mini-link" data-act="auswahl-ende">Fertig</button></div>';
-    } else if (kannSchreiben() && ab.length) h += '<div class="klein">Tipp: Eine Übung lange drücken (oder <button class="dezent mini-link" data-act="auswahl-start">Auswählen</button>), um mehrere auf einmal zu löschen.</div>';
+    } else if (kannSchreiben('uebung') && ab.length) h += '<div class="klein">Tipp: Eine Übung lange drücken (oder <button class="dezent mini-link" data-act="auswahl-start">Auswählen</button>), um mehrere auf einmal zu löschen.</div>';
     if (heuteListe.length) h += '<div class="abschnitt t-miss">Heute</div>' + heuteListe.map(heuteKarte).join('');
     h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="klein">Keine weitere Übung geplant.</div>');
     h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>');
-    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
+    return h + '</main>' + (kannSchreiben('uebung') ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
   }
   function anwesenheitVon(abendId, pid) { return D().Anwesenheiten.find((w) => w.Abend_ID === abendId && w.Person_ID === pid); }
   function seiteAbend(id) {
     const a = S.idx.abend[id];
     if (!a) return kopf('Nicht gefunden', '', { zurueck: '#/abend' }) + '<main class="inhalt"><div class="leer">Diese Übung existiert nicht.</div></main>';
     const zu = a.Abgeschlossen_am;
-    const schreib = kannSchreiben() && !zu;
+    const schreib = kannSchreiben('uebung') && !zu;
     const haeufig = {};
     D().Anwesenheiten.forEach((w) => { haeufig[w.Person_ID] = (haeufig[w.Person_ID] || 0) + 1; });
     const da = D().Anwesenheiten.filter((w) => w.Abend_ID === id);
@@ -1157,16 +1179,16 @@
     const fehlend = da.filter((w) => !w.Unterschrift_Datei).length;
     const unbest = da.filter((w) => w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von);
     let h = kopf((wochentag(a.Datum) + ' ' + lang(a.Datum)), 'Übung', { zurueck: '#/abend', hilfe: 'abend' }) + '<main class="inhalt">';
-    h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(a.Thema || 'Ohne Thema') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · Leitung: ' + a.Kursleiter : '')) + '</div></div>' +
-      (kannSchreiben() ? '<button class="rund-icon" style="background:#F0F0F0" data-act="abend-bearbeiten" data-id="' + id + '" aria-label="Übung bearbeiten">' + ICON.stift + '</button>' : '') + '</div>' +
+    h += '<div class="karte"><div class="zeile"><div class="wachsen"><div class="gross">' + esc(a.Thema || 'Ohne Thema') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · Leitung: ' + a.Kursleiter : '')) + '</div>' + (teamVon(a).length ? '<div class="klein">Team: ' + esc(teamVon(a).map(nutzerName).join(', ')) + ' · ' + stundenText(uebungDauer(a)) + '</div>' : '') + '</div>' +
+      (kannSchreiben('uebung') ? '<button class="rund-icon" style="background:#F0F0F0" data-act="abend-bearbeiten" data-id="' + id + '" aria-label="Übung bearbeiten">' + ICON.stift + '</button>' : '') + '</div>' +
       '<div class="zeile"><span class="gross" style="font-size:1.6rem">' + da.length + '</span><span class="klein">anwesend' + (fehlend ? ' · ' + fehlend + ' Unterschrift' + (fehlend > 1 ? 'en fehlen' : ' fehlt') : '') + '</span></div></div>';
-    if (!zu && kannSchreiben()) {
+    if (!zu && kannSchreiben('uebung')) {
       const zs = zusageZahlen(id);
       h += '<div class="knopfreihe"><button class="knopf" data-act="zusagen" data-id="' + id + '">Einladung · ' + zs.ja + ' ✓ ' + zs.nein + ' ✕</button><button class="knopf" data-act="qr" data-id="' + id + '">QR-Code</button></div>';
     }
     if (zu) {
       h += '<div class="karte ' + (a.Exportiert_am ? 'gruen' : 'gelb') + '"><div class="fett">Abgeschlossen am ' + lang(zu) + '</div><div class="klein">' + (a.Exportiert_am ? 'Anwesenheitsliste versendet am ' + lang(a.Exportiert_am) + (a.Exportiert_von ? ' von ' + esc(a.Exportiert_von) : '') : 'Anwesenheitsliste noch nicht versendet') + '</div>' +
-        (kannSchreiben() ? '<div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + id + '">PDF teilen</button><button class="knopf" data-act="abend-oeffnen" data-id="' + id + '">Wieder öffnen</button></div>' : '') + '</div>';
+        (kannSchreiben('uebung') ? '<div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + id + '">PDF teilen</button><button class="knopf" data-act="abend-oeffnen" data-id="' + id + '">Wieder öffnen</button></div>' : '') + '</div>';
     }
     if (schreib && unbest.length) h += '<div class="hinweis-box">' + unbest.length + ' per QR-Code eingecheckt, bitte bestätigen. <button class="knopf haupt klein-k" data-act="alle-bestaetigen" data-id="' + id + '">Alle bestätigen</button></div>';
     h += '<div class="abschnitt">' + (schreib ? 'Antippen, wer da ist' : 'Anwesend') + info('Tippe eine Person an, um sie als anwesend zu markieren. Danach unterschreibt sie mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.') + '</div>';
@@ -1196,32 +1218,46 @@
     if (S.stdPerson) eintraege = eintraege.filter((t) => tp.some((x) => x.Taetigkeit_ID === t.ID && x.Nutzer_ID === S.stdPerson));
     eintraege.sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)) || String(b.Von).localeCompare(String(a.Von)));
     const [jj, mm] = m.split('-');
-    let h = kopf('Stunden', 'Zusatz-Tätigkeiten', { hilfe: 'stunden' }) + '<main class="inhalt">';
+    let h = kopf('Stunden', 'Zusatz-Tätigkeiten und Übungen', { hilfe: 'stunden' }) + '<main class="inhalt">';
     h += '<a class="knopf statistik-knopf" href="#/statistik">' + ICON.balken + 'Statistik ansehen</a>';
     h += '<div class="monat"><button data-act="monat" data-d="-1" aria-label="Vormonat">‹</button><span class="gross">' + MONATE[+mm - 1] + ' ' + jj + '</span><button data-act="monat" data-d="1" aria-label="Nächster Monat">›</button></div>';
     h += '<div class="wahlzeile">' + wahl('std-person', 'Person', [['', 'Alle Personen']].concat(nutzer.map((n) => [n.ID, n.Name])), S.stdPerson || '') + '</div>';
     // Summen pro Person
-    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Jeder kann die Stunden jeder Person als übermittelt markieren, z. B. du für Doris. Das PDF zum Versenden kommt mit dem nächsten Update.') + '</div><div class="karte" style="gap:0">';
+    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Summe aus Zusatz-Tätigkeiten und Übungen, bei denen die Person im Team war. Jeder kann die Stunden jeder Person versenden und als übermittelt markieren.') + '</div><div class="karte" style="gap:0">';
     const sichtbar = S.stdPerson ? nutzer.filter((n) => n.ID === S.stdPerson) : nutzer;
     sichtbar.forEach((n, i) => {
       const rows = tp.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === m);
-      const summe = rows.reduce((s, x) => s + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0);
+      const ueb = uebungenVon(n.ID, m);
+      const summeZ = rows.reduce((s, x) => s + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0), summeU = ueb.reduce((s, a) => s + uebungDauer(a), 0);
+      const summe = summeZ + summeU;
       const alle = rows.length && rows.every((x) => x.Uebermittelt_am);
-      h += '<div class="zeile" style="padding:0.6rem 0;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div></div>' +
+      h += '<div class="zeile" style="padding:0.6rem 0;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (ueb.length ? ' · ' + ueb.length + ' Übung' + (ueb.length === 1 ? '' : 'en') + ' (' + stundenText(summeU) + ')' : '') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div></div>' +
         '<span class="gross">' + stundenText(summe) + '</span>' +
-        (rows.length && kannSchreiben() ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
-        (rows.length && !alle && kannSchreiben() ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? (kannSchreiben() ? '<button class="pill s-ok pill-knopf" data-act="uebermittelt-zurueck" data-id="' + n.ID + '" title="Zurücknehmen">✓ erledigt</button>' : pill('ok', 'erledigt')) : '') + '</div>';
+        ((rows.length || ueb.length) && kannSchreiben('stunden') ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
+        (rows.length && !alle && kannSchreiben('stunden') ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? (kannSchreiben('stunden') ? '<button class="pill s-ok pill-knopf" data-act="uebermittelt-zurueck" data-id="' + n.ID + '" title="Zurücknehmen">✓ erledigt</button>' : pill('ok', 'erledigt')) : '') + '</div>';
     });
     h += '</div>';
-    if (!S.stdPerson && kannSchreiben() && stundenPersonen(m).length > 1) h += '<button class="knopf" data-act="stunden-gemeinsam" data-monat="' + m + '">Gemeinsam als ein PDF versenden</button>';
-    h += '<div class="abschnitt">Einträge · ' + eintraege.length + '</div>';
-    if (!eintraege.length) h += '<div class="leer">Keine Einträge in diesem Monat.</div>';
+    if (!S.stdPerson && kannSchreiben('stunden') && stundenPersonen(m).length > 1) h += '<button class="knopf" data-act="stunden-gemeinsam" data-monat="' + m + '">Gemeinsam als ein PDF versenden</button>';
+    // Übungen des Monats mit Team und Dauer (antippen öffnet die Übung, dort lässt sich das Team ändern)
+    let uebM = D().Uebungsabende.filter((a) => String(a.Datum).slice(0, 7) === m && a.Datum <= heute());
+    if (S.stdPerson) uebM = uebM.filter((a) => teamVon(a).indexOf(S.stdPerson) >= 0);
+    uebM.sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
+    if (uebM.length) {
+      h += '<div class="abschnitt">Übungen · ' + uebM.length + info('Zählt für alle, die bei der Übung im Team eingetragen sind. Ohne Eintrag zählt der Kursleiter. Das Team stellst du beim Bearbeiten der Übung ein.') + '</div>';
+      uebM.forEach((a) => {
+        const team = teamVon(a);
+        h += '<a class="liste-eintrag" href="#/abend/' + a.ID + '" style="text-decoration:none;color:inherit"><div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
+          '<div class="wachsen"><div class="fett">Übung' + (a.Thema ? ': ' + esc(a.Thema) : '') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + ' · ' + (team.length ? team.map(nutzerName).join(' & ') : 'kein Team eingetragen')) + '</div></div><span class="gross">' + stundenText(uebungDauer(a)) + '</span></a>';
+      });
+    }
+    h += '<div class="abschnitt">Zusatz-Tätigkeiten · ' + eintraege.length + '</div>';
+    if (!eintraege.length) h += '<div class="leer">Keine Zusatz-Tätigkeiten in diesem Monat.</div>';
     eintraege.forEach((t) => {
       const wer = tp.filter((x) => x.Taetigkeit_ID === t.ID).map((x) => nutzerName(x.Nutzer_ID));
-      h += '<button class="liste-eintrag" ' + (kannSchreiben() ? 'data-act="taet-bearbeiten" data-id="' + t.ID + '"' : '') + '><div class="datum-box"><span>' + wochentag(t.Datum).toUpperCase() + '</span><b>' + kurz(t.Datum) + '</b></div>' +
-        '<div class="wachsen"><div class="fett">' + esc(t.Bemerkung || 'Tätigkeit') + '</div><div class="klein">' + esc((t.Von || '') + (t.Bis ? '–' + t.Bis : '') + ' · ' + wer.join(' & ')) + '</div></div><span class="gross">' + stundenText(zahl(t.Stunden)) + '</span>' + (kannSchreiben() ? '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' : '') + '</button>';
+      h += '<button class="liste-eintrag" ' + (kannSchreiben('stunden') ? 'data-act="taet-bearbeiten" data-id="' + t.ID + '"' : '') + '><div class="datum-box"><span>' + wochentag(t.Datum).toUpperCase() + '</span><b>' + kurz(t.Datum) + '</b></div>' +
+        '<div class="wachsen"><div class="fett">' + esc(t.Bemerkung || 'Tätigkeit') + '</div><div class="klein">' + esc((t.Von || '') + (t.Bis ? '–' + t.Bis : '') + ' · ' + wer.join(' & ')) + '</div></div><span class="gross">' + stundenText(zahl(t.Stunden)) + '</span>' + (kannSchreiben('stunden') ? '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' : '') + '</button>';
     });
-    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="taet-neu">' + ICON.plus + 'Tätigkeit</button>' : '') + leiste('stunden');
+    return h + '</main>' + (kannSchreiben('stunden') ? '<button class="fab" data-act="taet-neu">' + ICON.plus + 'Tätigkeit</button>' : '') + leiste('stunden');
   }
 
   // ── Aufgaben ────────────────────────────────────────────────
@@ -1244,7 +1280,7 @@
     const ueber = liste.filter((a) => !a.Erledigt_am && a.Faellig_am && a.Faellig_am < heute());
     if (ueber.length && tab !== 'erledigt') h += '<div class="abschnitt t-miss">Überfällig · ' + ueber.length + '</div>' + ueber.map(aufgabeZeile).join('') + '<div class="abschnitt">Offen</div>';
     liste.filter((a) => ueber.indexOf(a) < 0).forEach((a) => { h += aufgabeZeile(a); });
-    return h + '</main>' + (kannSchreiben() ? '<button class="fab" data-act="aufgabe-neu">' + ICON.plus + 'Aufgabe</button>' : '') + leiste('aufgaben');
+    return h + '</main>' + (kannSchreiben('aufgaben') ? '<button class="fab" data-act="aufgabe-neu">' + ICON.plus + 'Aufgabe</button>' : '') + leiste('aufgaben');
   }
 
   // ── Verlauf, Termine, Nutzer, Mehr ──────────────────────────
@@ -1318,7 +1354,7 @@
     const schrift = lade(LS.schrift, 1);
     const eintrag = (href, text, extra) => '<a href="' + href + '">' + text + (extra ? '<span class="klein" style="margin-left:auto">' + extra + '</span>' : '<span class="pfeil">›</span>') + '</a>';
     let h = kopf('Einstellungen', S.auth.ich.Name + ' · ' + S.auth.ich.Rolle, { hilfe: 'mehr' }) + '<main class="inhalt"><div class="karte menue" style="padding:0 0.875rem">' +
-      eintrag('#/historie', 'Historie und Statistik') + eintrag('#/verlauf', 'Verlauf aller Änderungen') + eintrag('#/termine', 'Terminkatalog') + eintrag('#/anwesenheit', 'Anwesenheitsverlauf') + eintrag('#/vorlagen', 'Nachrichtenvorlagen') +
+      (darfBericht() ? eintrag('#/bericht', 'Bericht (Jahresübersicht)') : '') + eintrag('#/historie', 'Historie und Statistik') + eintrag('#/verlauf', 'Verlauf aller Änderungen') + eintrag('#/termine', 'Terminkatalog') + eintrag('#/anwesenheit', 'Anwesenheitsverlauf') + eintrag('#/vorlagen', 'Nachrichtenvorlagen') +
       (istAdmin() ? eintrag('#/nutzer', 'Nutzerkonten') : '') + '</div>';
     h += '<div class="abschnitt">Schriftgröße</div><div class="auswahl">' + [1, 2, 3].map((s) => '<button class="chip ' + (schrift === s ? 'an' : '') + '" data-act="schrift" data-s="' + s + '" style="font-size:' + (0.85 + s * 0.12) + 'rem">' + ['Normal', 'Groß', 'Sehr groß'][s - 1] + '</button>').join('') + '</div>';
     h += '<div class="abschnitt">Abgleich</div><div class="karte"><div>' + (S.letzterSync ? 'Zuletzt abgeglichen: ' + esc(zeitstempel(S.letzterSync)) : 'Noch nicht abgeglichen') + '</div>' +
@@ -1342,8 +1378,15 @@
     D().Taetigkeit_Personen.forEach((x) => {
       const t = S.idx.taet[x.Taetigkeit_ID];
       if (!t || !t.Datum) return;
-      reihen.push({ nid: x.Nutzer_ID, j: String(t.Datum).slice(0, 4), m: +String(t.Datum).slice(5, 7), h: zahl(t.Stunden), tid: t.ID, was: String(t.Bemerkung || '').trim() });
+      reihen.push({ nid: x.Nutzer_ID, j: String(t.Datum).slice(0, 4), m: +String(t.Datum).slice(5, 7), h: zahl(t.Stunden), tid: t.ID, was: String(t.Bemerkung || '').trim(), art: 'zusatz' });
     });
+    // Übungen: zählen für jedes Team-Mitglied
+    D().Uebungsabende.forEach((a) => {
+      if (!a.Datum || a.Datum > heute()) return;
+      teamVon(a).forEach((nid) => reihen.push({ nid: nid, j: String(a.Datum).slice(0, 4), m: +String(a.Datum).slice(5, 7), h: uebungDauer(a), tid: 'U-' + a.ID, was: 'Übungen', art: 'uebung' }));
+    });
+    const art = S.statArt || '';
+    if (art) { for (let i = reihen.length - 1; i >= 0; i--) if (reihen[i].art !== art) reihen.splice(i, 1); }
     const proT = {}; reihen.forEach((r) => { proT[r.tid] = (proT[r.tid] || 0) + 1; });
     reihen.forEach((r) => { r.gemeinsam = proT[r.tid] > 1; });
     const farbe = {};
@@ -1465,7 +1508,7 @@
   function seiteStatistik() {
     const d = statDaten();
     let h = kopf('Statistik', 'Zusatz-Tätigkeiten', { zurueck: '#/stunden', hilfe: 'statistik' }) + '<main class="inhalt">';
-    if (!d.reihen.length) return h + '<div class="leer">Noch keine Stunden erfasst.</div></main>' + leiste('stunden');
+    if (!d.reihen.length) return h + (S.statArt ? '<div class="wahlzeile">' + wahl('stat-art', 'Art', [['', 'Zusatz-Tätigkeiten und Übungen'], ['zusatz', 'Nur Zusatz-Tätigkeiten'], ['uebung', 'Nur Übungen']], S.statArt) + '</div>' : '') + '<div class="leer">Noch keine Stunden erfasst.</div></main>' + leiste('stunden');
     if (!S.statJahr || d.jahre.indexOf(S.statJahr) < 0) S.statJahr = d.jahre.indexOf(heute().slice(0, 4)) >= 0 ? heute().slice(0, 4) : d.jahre[d.jahre.length - 1];
     const jahr = S.statJahr, wer = S.statPerson || '';
     const leute = wer ? d.leute.filter((n) => n.ID === wer) : d.leute;
@@ -1475,7 +1518,8 @@
     const anzT = new Set(imJahr.map((r) => r.tid)).size;
     const gem = imJahr.filter((r) => r.gemeinsam).reduce((a, r) => a + r.h, 0);
     const vorj = d.reihen.filter((r) => r.j === String(+jahr - 1) && (!wer || r.nid === wer) && (jahr !== heute().slice(0, 4) || r.m <= monate)).reduce((a, r) => a + r.h, 0);
-    h += '<div class="wahlzeile">' + wahl('stat-jahr', 'Jahr', d.jahre.slice().reverse().map((j) => [j, j]), jahr) + wahl('stat-person', 'Person', [['', 'Alle Personen']].concat(d.leute.map((n) => [n.ID, n.Name])), wer) + '</div>';
+    h += '<div class="wahlzeile">' + wahl('stat-jahr', 'Jahr', d.jahre.slice().reverse().map((j) => [j, j]), jahr) + wahl('stat-person', 'Person', [['', 'Alle Personen']].concat(d.leute.map((n) => [n.ID, n.Name])), wer) + '</div>' +
+      '<div class="wahlzeile">' + wahl('stat-art', 'Art', [['', 'Zusatz-Tätigkeiten und Übungen'], ['zusatz', 'Nur Zusatz-Tätigkeiten'], ['uebung', 'Nur Übungen']], S.statArt || '') + '</div>';
     h += '<div class="kennzahlen"><div><b>' + zahlText(summe) + '</b><span>Stunden ' + jahr + '</span>' + (vorj ? '<em class="' + (summe >= vorj ? 't-ok' : 't-miss') + '">' + (summe >= vorj ? '▲' : '▼') + ' ' + Math.abs(Math.round((summe - vorj) / vorj * 100)) + ' % zum Vorjahr' + (jahr === heute().slice(0, 4) ? ' (gleicher Zeitraum)' : '') + '</em>' : '') + '</div>' +
       '<div><b>' + zahlText(summe / monate) + '</b><span>Ø pro Monat</span></div><div><b>' + anzT + '</b><span>Tätigkeiten</span></div><div><b>' + (summe ? Math.round(gem / summe * 100) : 0) + ' %</b><span>gemeinsam</span></div></div>';
     h += '<div class="abschnitt">Stunden pro Monat</div><div class="karte">' + (leute.length > 1 ? legende(leute, d.farbe) : '') + diagrammMonate(d, jahr, leute) + '<div class="klein">Balken antippen für Details.</div></div>';
@@ -1517,6 +1561,61 @@
     el.classList.add('tip-an');
   }
   function tipWeg() { const t = document.getElementById('diagramm-tip'); if (t) t.style.display = 'none'; document.querySelectorAll('.tip-an').forEach((e) => e.classList.remove('tip-an')); }
+
+  // ── Bericht für Ortsstellenleitung ─────────────────────────
+  function berichtDaten(jahr) {
+    const imJahr = (d) => String(d || '').slice(0, 4) === jahr;
+    const P = D().Personen;
+    const zut = D().Zuteilungen.filter((z) => termin(z.Termin_ID) && imJahr(termin(z.Termin_ID).Beginn));
+    const art = (z) => termin(z.Termin_ID).Art;
+    const ab = D().Uebungsabende.filter((a) => imJahr(a.Datum) && a.Datum <= heute());
+    const anw = D().Anwesenheiten.filter((w) => ab.some((a) => a.ID === w.Abend_ID));
+    const gruende = {};
+    P.filter((p) => p.Status === 'Ausgeschieden' && imJahr(p.Ende_am)).forEach((p) => { const g = p.Ende_Grund || 'ohne Angabe'; gruende[g] = (gruende[g] || 0) + 1; });
+    const team = D().Nutzer.map((n) => {
+      const z = D().Taetigkeit_Personen.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && imJahr(S.idx.taet[x.Taetigkeit_ID].Datum)).reduce((s2, x) => s2 + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0);
+      const u = ab.filter((a) => teamVon(a).indexOf(n.ID) >= 0);
+      return { name: n.Name, zusatz: z, uebAnz: u.length, uebH: u.reduce((s2, a) => s2 + uebungDauer(a), 0) };
+    }).filter((x) => x.zusatz || x.uebAnz);
+    return {
+      aktivAusb: P.filter((p) => p.Status === 'In Ausbildung').length, aktivInt: P.filter((p) => p.Status === 'Interessent').length,
+      begonnen: P.filter((p) => imJahr(p.Community_Eintritt)).length,
+      abgeschlossen: P.filter((p) => p.Status === 'Abgeschlossen' && imJahr(p.Ende_am)).length,
+      ausgeschieden: P.filter((p) => p.Status === 'Ausgeschieden' && imJahr(p.Ende_am)).length, gruende: gruende,
+      kurse: ['Block 1', 'Block 2', 'Übungstag'].map((a) => [a, zut.filter((z) => art(z) === a && ['teilgenommen', 'bestanden'].indexOf(z.Ergebnis) >= 0).length]),
+      pruefBest: zut.filter((z) => art(z) === 'Prüfung' && z.Ergebnis === 'bestanden').length,
+      pruefNicht: zut.filter((z) => art(z) === 'Prüfung' && z.Ergebnis === 'nicht bestanden').length,
+      uebungen: ab.length, tnSchnitt: ab.length ? anw.length / ab.length : 0,
+      ueberfaellig: aufgabenAktuell().filter((x) => x.st === 'miss').length,
+      team: team,
+    };
+  }
+  function berichtHtml(jahr, b) {
+    const zeile = (k, v) => '<tr><td>' + esc(k) + '</td><td><b>' + esc(v) + '</b></td></tr>';
+    const teamSumme = b.team.reduce((s2, x) => s2 + x.zusatz + x.uebH, 0);
+    return '<h2>Volontäre</h2><table class="kz">' + zeile('Derzeit in Ausbildung', b.aktivAusb) + zeile('Derzeit Interessenten', b.aktivInt) + zeile('Begonnen ' + jahr + ' (Eintritt in die Community)', b.begonnen) +
+      zeile('Abgeschlossen ' + jahr, b.abgeschlossen) + zeile('Ausgeschieden ' + jahr, b.ausgeschieden + (b.ausgeschieden ? ' (' + Object.keys(b.gruende).map((g) => g + ' ' + b.gruende[g]).join(', ') + ')' : '')) +
+      zeile('Derzeit überfällige Punkte', b.ueberfaellig) + '</table>' +
+      '<h2>Kurse und Prüfung ' + jahr + '</h2><table class="kz">' + b.kurse.map((k) => zeile(k[0] + ' absolviert', k[1])).join('') + zeile('Prüfung bestanden', b.pruefBest) + zeile('Prüfung nicht bestanden', b.pruefNicht) + '</table>' +
+      '<h2>Übungen ' + jahr + '</h2><table class="kz">' + zeile('Übungen', b.uebungen) + zeile('Ø Teilnehmende pro Übung', zahlText(b.tnSchnitt)) + '</table>' +
+      '<h2>Stunden des Teams ' + jahr + '</h2>' + (b.team.length ? '<table class="liste"><tr><th>Name</th><th class="r">Übungen</th><th class="r">h Übungen</th><th class="r">h Zusatz</th><th class="r">h Gesamt</th></tr>' +
+        b.team.map((x) => '<tr><td>' + esc(x.name) + '</td><td class="r">' + x.uebAnz + '</td><td class="r">' + zahlText(x.uebH) + '</td><td class="r">' + zahlText(x.zusatz) + '</td><td class="r"><b>' + zahlText(x.uebH + x.zusatz) + '</b></td></tr>').join('') +
+        '<tr><td><b>Summe</b></td><td></td><td></td><td></td><td class="r"><b>' + zahlText(teamSumme) + '</b></td></tr></table>' : '<p>Keine Stunden erfasst.</p>');
+  }
+  function seiteBericht() {
+    if (!darfBericht()) return kopf('Bericht', '', { zurueck: '#/mehr' }) + '<main class="inhalt"><div class="leer">Berichte sind für deine Rolle nicht freigegeben.</div></main>' + leiste('mehr');
+    const jahre = Array.from(new Set([heute().slice(0, 4)].concat(D().Uebungsabende.map((a) => String(a.Datum).slice(0, 4)), D().Personen.map((p) => String(p.Community_Eintritt || '').slice(0, 4))).filter((j) => /^\d{4}$/.test(j)))).sort().reverse();
+    const jahr = S.berichtJahr && jahre.indexOf(S.berichtJahr) >= 0 ? S.berichtJahr : heute().slice(0, 4);
+    const b = berichtDaten(jahr);
+    const kz = (wert, text) => '<div><b>' + esc(String(wert)) + '</b><span>' + esc(text) + '</span></div>';
+    let h = kopf('Bericht', 'Jahresübersicht der Ortsstelle', { zurueck: '#/mehr', hilfe: 'bericht' }) + '<main class="inhalt">' +
+      '<div class="wahlzeile">' + wahl('bericht-jahr', 'Jahr', jahre.map((j) => [j, j]), jahr) + '</div>' +
+      '<div class="kennzahlen">' + kz(b.aktivAusb, 'in Ausbildung') + kz(b.abgeschlossen, 'abgeschlossen ' + jahr) + kz(b.uebungen, 'Übungen ' + jahr) + kz(zahlText(b.team.reduce((s2, x) => s2 + x.zusatz + x.uebH, 0)) + ' h', 'Stunden des Teams') + '</div>' +
+      '<div class="karte bericht">' + berichtHtml(jahr, b) + '</div>' +
+      '<button class="knopf haupt breit" data-act="bericht-pdf" data-jahr="' + jahr + '">Als PDF teilen</button>' +
+      '<div class="klein">Stand ' + esc(lang(heute())) + '. Gezählt wird, was in der App eingetragen ist; Stunden aus Übungen für alle, die im Team der Übung stehen.</div>';
+    return h + '</main>' + leiste('mehr');
+  }
 
   // ── Versionen ──────────────────────────────────────────────
   function seiteVersionen() {
@@ -1683,6 +1782,7 @@
       ['Anwesenheitsverlauf', 'Wer bei den letzten 10 Übungen da war, Quote und Trend. Export als Tabelle.']]],
     ['Stunden', [
       ['Eintragen', '„+ Tätigkeit“: Datum, Von/Bis (Stunden rechnen sich selbst), was gemacht wurde und wer dabei war. Gemeinsame Tätigkeiten zählen für jede beteiligte Person.'],
+      ['Übungen', 'Stunden aus Übungen kommen automatisch dazu: für alle, die beim Bearbeiten der Übung unter „Wer vom Team ist dabei?“ angehakt sind (ohne Angabe der Kursleiter). Sie stehen in der Monatsübersicht, im PDF und in der Statistik.'],
       ['Übermitteln', 'Pro Person „PDF“ → über Outlook senden → „versendet“ bestätigen. „Gemeinsam als ein PDF versenden“ fasst mehrere Personen zusammen. Der Haken markiert ohne PDF. Jeder kann für jeden übermitteln.'],
       ['Statistik', '„Statistik ansehen“: Kennzahlen mit Vorjahresvergleich, Stunden pro Monat, Verlauf, Anteil je Person, Jahresvergleich und häufigste Tätigkeiten. Antippen zeigt genaue Werte.']]],
     ['Aufgaben', [
@@ -1693,7 +1793,8 @@
       ['Nachrichtenvorlagen', 'Alle Texte für Erinnerungen, Einladungen und den Ausbildungsplan anpassen. {Vorname} usw. werden beim Senden ersetzt.'],
       ['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit Anmeldeschluss. Antippen = bearbeiten, vergangene Termine über den Link unten einblenden.'],
       ['Verlauf', 'Jede Änderung mit Zeit und Person, Feldänderungen lassen sich zurücksetzen.'],
-      ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin, Übungsleiter, Hospitant und Ortsstellenleitung (beide nur ansehen). „Rolle ändern“ weist eine andere Rolle zu.'],
+      ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin (alles plus Nutzer), Übungsleiter (alles), Support (Übungen, Anwesenheit, Aufgaben, eigene Stunden), Hospitant (nur ansehen), Ortsstellenleitung (ansehen plus Bericht). „Rolle ändern“ weist eine andere Rolle zu.'],
+      ['Bericht', 'Einstellungen → Bericht zeigt für ein Jahr Volontäre, Kurse, Prüfungen, Übungen und die Stunden des Teams. „Als PDF teilen“ schickt ihn z. B. an die Ortsstellenleitung. Sichtbar für Admin, Übungsleiter und Ortsstellenleitung.'],
       ['Dokumente / Anleitungen', 'Leitfaden und Anleitungen für Volontäre: antippen zeigt das PDF direkt in der App (mit + und − zoomen), „Senden“ gibt es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys.'],
       ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
       ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.']]],
@@ -1831,7 +1932,7 @@
           feld('Kurzbemerkung (für die Übersicht, max. 40 Zeichen)', 'Bemerkung_kurz', p.Bemerkung_kurz, 'text', 'maxlength="40"') +
           '<label class="feld">Notiz (ausführlich, nur auf der Karte)<textarea name="Bemerkung">' + esc(p.Bemerkung || '') + '</textarea></label>' +
           (m.id ? feld('Dienstnummer (optional)', 'Dienstnummer', p.Dienstnummer) + '<div class="felder2">' + feld('In Community seit', 'Community_Eintritt', p.Community_Eintritt, 'date') + feld('Daten weitergeleitet am', 'Daten_weitergeleitet', p.Daten_weitergeleitet, 'date') + '</div>' +
-            '<div class="abschnitt">Abwesenheit</div><div class="felder2">' + feld('von', 'Abwesend_von', p.Abwesend_von, 'date') + feld('bis', 'Abwesend_bis', p.Abwesend_bis, 'date') + '</div>' + feld('Grund (z. B. Prüfungszeit, Urlaub)', 'Abwesend_Grund', p.Abwesend_Grund) : '') +
+            '<div class="abschnitt">Abwesenheit' + (p.Abwesend_von || p.Abwesend_bis ? '<button class="dezent mini-link loeschen-link" type="button" data-act="abw-leeren" style="margin-left:auto;text-transform:none;letter-spacing:0">Entfernen</button>' : '') + '</div><div class="felder2">' + feld('von', 'Abwesend_von', p.Abwesend_von, 'date') + feld('bis', 'Abwesend_bis', p.Abwesend_bis, 'date') + '</div>' + feld('Grund (z. B. Prüfungszeit, Urlaub)', 'Abwesend_Grund', p.Abwesend_Grund) : '') +
           '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'community': {
@@ -1907,7 +2008,9 @@
         const a = m.id ? S.idx.abend[m.id] : { Datum: heute(), Von: einstellung('Uebungsabend_Von', '18:00'), Bis: einstellung('Uebungsabend_Bis', '20:00'), Kursleiter: S.auth.ich.Name };
         return fenster(m.id ? 'Übung bearbeiten' : 'Neue Übung', '<form data-form="abend" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Datum', 'Datum', a.Datum, 'date', 'required') +
           '<div class="felder2">' + feld('Von', 'Von', a.Von, 'time') + feld('Bis', 'Bis', a.Bis, 'time') + '</div>' + feld('Thema', 'Thema', a.Thema, 'text', 'placeholder="z. B. Reanimation"') +
-          auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) + '<button class="knopf haupt breit" type="submit">Speichern</button>' +
+          auswahlFeld('Kursleiter', 'Kursleiter', aktiveNutzer().map((n) => n.Name), a.Kursleiter) +
+          '<div class="feld">Wer vom Team ist dabei? <span class="klein">(zählt für die Stunden)</span><div class="auswahl">' + aktiveNutzer().map((n) => '<label class="chip"><input type="checkbox" name="team" value="' + n.ID + '" ' + ((m.id ? teamVon(a) : [S.auth.ich.ID]).indexOf(n.ID) >= 0 ? 'checked' : '') + ' style="accent-color:#C8001A">' + esc(n.Name) + '</label>').join('') + '</div></div>' +
+          '<button class="knopf haupt breit" type="submit">Speichern</button>' +
           (m.id ? '<button class="dezent loeschen-link" type="button" data-act="abend-loeschen" data-id="' + esc(m.id) + '">Übung löschen</button>' : '') + '</form>');
       }
       case 'zeit': {
@@ -1988,6 +2091,12 @@
       case 'teilen': return fenster(m.titel, '<label class="feld">Text<textarea id="teilen-text" style="min-height:10rem">' + esc(m.text) + '</textarea></label><div class="knopfreihe"><button class="knopf haupt" data-act="teilen-wa">WhatsApp</button><button class="knopf" data-act="teilen-system">Teilen …</button></div>');
       case 'versendet': return fenster('Versendet?', '<p style="margin:0">Wurde „' + esc(m.titel) + '“ versendet? Dann vermerke ich das, damit keine Erinnerung mehr kommt.</p><div class="knopfreihe"><button class="knopf haupt" data-act="versendet-ja">Ja, versendet</button><button class="knopf" data-act="fenster-zu">Noch nicht</button></div>');
       case 'jetzt-pdf': return fenster('Übung abgeschlossen', '<p style="margin:0">Soll die Anwesenheitsliste gleich als PDF verschickt werden?</p><div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + esc(m.id) + '">PDF teilen</button><button class="knopf" data-act="fenster-zu">Später</button></div>');
+      case 'abwesenheit': {
+        const p = person(m.id);
+        return fenster('Abwesenheit · ' + p.Vorname, '<form data-form="abwesenheit" style="display:flex;flex-direction:column;gap:0.75rem"><div class="felder2">' + feld('von', 'Abwesend_von', p.Abwesend_von, 'date', 'required') + feld('bis', 'Abwesend_bis', p.Abwesend_bis, 'date', 'required') + '</div>' +
+          feld('Grund (z. B. Prüfungszeit, Urlaub)', 'Abwesend_Grund', p.Abwesend_Grund) + '<div class="klein">In dieser Zeit pausieren alle Erinnerungen für ' + esc(p.Vorname) + '.</div><button class="knopf haupt breit" type="submit">Speichern</button>' +
+          (p.Abwesend_von ? '<button class="dezent loeschen-link" type="button" data-act="abw-entfernen" data-id="' + p.ID + '">Abwesenheit entfernen</button>' : '') + '</form>');
+      }
       case 'nutzer-rolle': {
         const n = S.idx.nutzer[m.id];
         return fenster('Rolle ändern', '<p style="margin:0">' + esc(n.Name) + ' ist derzeit <b>' + esc(n.Rolle) + '</b>.</p><form data-form="nutzer-rolle" style="display:flex;flex-direction:column;gap:0.75rem">' + rolleWahl(n.Rolle) +
@@ -2025,7 +2134,7 @@
     mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
   // Welches Kapitel der App-Anleitung gehört zu welchem Bereich
-  const HILFE_KAPITEL = { allgemein: 'Erste Schritte', aktuell: 'Aktuell', volontaere: 'Volontäre', person: 'Volontäre', historie: 'Volontäre', abend: 'Übung', anwesenheit: 'Übung',
+  const HILFE_KAPITEL = { bericht: 'Einstellungen', allgemein: 'Erste Schritte', aktuell: 'Aktuell', volontaere: 'Volontäre', person: 'Volontäre', historie: 'Volontäre', abend: 'Übung', anwesenheit: 'Übung',
     stunden: 'Stunden', statistik: 'Stunden', aufgaben: 'Aufgaben', mehr: 'Einstellungen', termine: 'Einstellungen', nutzer: 'Einstellungen', verlauf: 'Einstellungen', vorlagen: 'Einstellungen', dokumente: 'Einstellungen' };
   function hilfeHtml(bereich) {
     const m = S.modal || {};
@@ -2180,11 +2289,28 @@
     });
     return fuellen(vorlage('Ausbildungsplan'), { Vorname: p.Vorname || '', Plan: (zeilen.length ? zeilen.join('\n') : 'Noch keine Termine eingeteilt.') + (ort ? '\n\nOrt: ' + ort : '') });
   }
+  // ── Stunden aus Übungen: wer im Team war (ohne Angabe: der Kursleiter) ──
+  function teamVon(a) {
+    const t = String(a.Team || '').split(',').filter(Boolean);
+    if (t.length) return t;
+    const k = D().Nutzer.find((n) => n.Name && n.Name === a.Kursleiter);
+    return k ? [k.ID] : [];
+  }
+  function uebungDauer(a) {
+    const v = minuten(a.Von || einstellung('Uebungsabend_Von', '18:00')), b = minuten(a.Bis || einstellung('Uebungsabend_Bis', '20:00'));
+    return v === null || b === null ? 0 : Math.max(0, (b - v) / 60);
+  }
+  // Nur stattgefundene Übungen zählen (heute oder früher)
+  function uebungenVon(nid, monat) {
+    return D().Uebungsabende.filter((a) => a.Datum && a.Datum <= heute() && (!monat || String(a.Datum).slice(0, 7) === monat) && teamVon(a).indexOf(nid) >= 0)
+      .sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
+  }
   function stundenPersonen(monat) {
     const tp = D().Taetigkeit_Personen;
     return aktiveNutzer().map((n) => {
       const rows = tp.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === monat);
-      return { id: n.ID, summe: rows.reduce((s2, x) => s2 + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0), anzahl: rows.length, offen: rows.some((x) => !x.Uebermittelt_am) };
+      const ueb = uebungenVon(n.ID, monat);
+      return { id: n.ID, summe: rows.reduce((s2, x) => s2 + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0) + ueb.reduce((s2, a) => s2 + uebungDauer(a), 0), anzahl: rows.length + ueb.length, offen: rows.some((x) => !x.Uebermittelt_am) || (!rows.length && ueb.length > 0) };
     }).filter((x) => x.anzahl);
   }
   function pdfStundenTeilen(ids, m) {
@@ -2215,7 +2341,7 @@
         l.href = u; l.download = r.name; document.body.appendChild(l); l.click(); l.remove();
         setTimeout(() => URL.revokeObjectURL(u), 60000);
       }
-      S.modal = { typ: 'versendet', titel: titel, danach: danach }; render();
+      if (danach) { S.modal = { typ: 'versendet', titel: titel, danach: danach }; render(); }
     } catch (e) { toast('PDF nicht möglich: ' + e.message); }
   }
 
@@ -2253,7 +2379,7 @@
   function hinweisKarte(x) {
     let knopf = '';
     if (x.link) knopf = '<a class="knopf haupt klein-k" href="' + x.link[0] + '">' + x.link[1] + '</a>';
-    else if (x.act && kannSchreiben()) knopf = '<button class="knopf haupt klein-k" data-act="' + x.act[0] + '" data-id="' + esc(x.act[1]) + '"' + (x.act[3] ? ' data-monat="' + x.act[3] + '"' : '') + '>' + x.act[2] + '</button>';
+    else if (x.act && kannSchreiben(x.act[0] === 'pdf-stunden' ? 'stunden' : 'uebung')) knopf = '<button class="knopf haupt klein-k" data-act="' + x.act[0] + '" data-id="' + esc(x.act[1]) + '"' + (x.act[3] ? ' data-monat="' + x.act[3] + '"' : '') + '>' + x.act[2] + '</button>';
     return '<div class="karte akt-karte"><div class="zeile oben"><span class="pill s-' + x.st + '">' + esc(x.wann) + '</span><div class="wachsen"><div class="fett">' + esc(x.titel) + '</div><div class="klein">' + esc(x.sub) + '</div></div></div>' +
       (knopf ? '<div class="knopfreihe">' + knopf + '</div>' : '') + '</div>';
   }
@@ -2648,6 +2774,14 @@
       aendern('Termine', { ID: t.ID, Aktiv: 'nein' }); S.modal = null; toast('Entfernt.', 'Rückgängig', () => { aendern('Termine', { ID: t.ID, Aktiv: 'ja' }); render(); }); render();
     },
     'nutzer-neu': () => { S.modal = { typ: 'nutzer-neu' }; render(); },
+    'abw-bearbeiten': (el) => { S.modal = { typ: 'abwesenheit', id: el.dataset.id }; render(); },
+    'abw-entfernen': (el) => {
+      const p = person(el.dataset.id); if (!p) return;
+      const alt = { ID: p.ID, Abwesend_von: p.Abwesend_von || '', Abwesend_bis: p.Abwesend_bis || '', Abwesend_Grund: p.Abwesend_Grund || '' };
+      aendern('Personen', { ID: p.ID, Abwesend_von: '', Abwesend_bis: '', Abwesend_Grund: '' }); S.modal = null;
+      toast('Abwesenheit entfernt.', 'Rückgängig', () => { aendern('Personen', alt); render(); }); render();
+    },
+    'abw-leeren': (el) => { const f = el.closest('form'); ['Abwesend_von', 'Abwesend_bis', 'Abwesend_Grund'].forEach((k) => { if (f[k]) f[k].value = ''; }); el.remove(); },
     'nutzer-rolle': (el) => { S.modal = { typ: 'nutzer-rolle', id: el.dataset.id }; render(); },
     'ios-weiter': () => { S.iosWeiter = true; render(); },
     einladen: async (el) => { await einladungHolen({ nutzerId: el.dataset.id }); },
@@ -2686,6 +2820,7 @@
     'pdf-stunden': (el) => pdfStundenTeilen(el.dataset.id.split(','), el.dataset.monat || S.monat),
     'versendet-ja': () => { const f = S.modal && S.modal.danach; S.modal = null; if (f) f(); toast('Als versendet vermerkt.'); render(); },
     'csv-anwesenheit': () => csvAnwesenheit(),
+    'bericht-pdf': (el) => { const j = el.dataset.jahr; pdfTeilen({ action: 'pdf_bericht', titel: 'Jahresbericht Volontäre ' + j, html: berichtHtml(j, berichtDaten(j)) }, 'Jahresbericht ' + j); },
     // öffentliche Seiten
     'pub-neu': () => pubLaden(),
     'pub-wahl': (el) => { S.pub.personId = el.dataset.id; S.pub.schritt = 'unterschrift'; render(); window.scrollTo(0, 0); },
@@ -2733,6 +2868,11 @@
   }
 
   const FORMULAR = {
+    abwesenheit: (f) => {
+      const v = String(f.get('Abwesend_von') || ''), b = String(f.get('Abwesend_bis') || '');
+      if (b < v) { toast('„bis“ liegt vor „von“.'); return false; }
+      aendern('Personen', { ID: S.modal.id, Abwesend_von: v, Abwesend_bis: b, Abwesend_Grund: String(f.get('Abwesend_Grund') || '').trim() }); toast('Gespeichert.');
+    },
     person: (f) => {
       const m = S.modal;
       const row = { ID: m.id || uid('P') };
@@ -2740,6 +2880,8 @@
       if (!row.Vorname || !row.Nachname) { toast('Bitte Vor- und Nachname angeben.'); return false; }
       if (m.id && row.Status === 'In Ausbildung' && person(m.id).Status === 'Interessent' && !row.Community_Eintritt) row.Community_Eintritt = heute();
       if (row.Abwesend_von && row.Abwesend_bis && row.Abwesend_bis < row.Abwesend_von) { toast('„bis“ liegt vor „von“.'); return false; }
+      if (!!row.Abwesend_von !== !!row.Abwesend_bis) { toast('Für die Abwesenheit bitte „von“ und „bis“ angeben – oder beide leeren.'); return false; }
+      if (!row.Abwesend_von && 'Abwesend_Grund' in row) row.Abwesend_Grund = '';
       if (!m.id && row.Status === 'In Ausbildung') row.Community_Eintritt = heute();
       if (m.id) { const alt = person(m.id); Object.keys(row).forEach((k) => { if (k !== 'ID' && String(alt[k] || '') === row[k]) delete row[k]; }); }
       aendern('Personen', row);
@@ -2774,6 +2916,7 @@
     abend: (f) => {
       const row = { ID: S.modal.id || uid('A') };
       ['Datum', 'Von', 'Bis', 'Thema', 'Kursleiter'].forEach((k) => { row[k] = String(f.get(k) || ''); });
+      row.Team = f.getAll('team').join(',');
       aendern('Uebungsabende', row);
       if (!S.modal.id) location.hash = '#/abend/' + row.ID;
     },
@@ -2942,7 +3085,7 @@ $app.addEventListener('submit', (e) => {
   let lpTimer = null, lpStart = null, lpGefeuert = false;
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest && e.target.closest('[data-lang]');
-    if (!el || !kannSchreiben()) return;
+    if (!el || !kannSchreiben('uebung')) return;
     lpStart = { x: e.clientX, y: e.clientY };
     clearTimeout(lpTimer);
     lpTimer = setTimeout(() => {
@@ -2986,6 +3129,8 @@ $app.addEventListener('submit', (e) => {
     'einladung-vorlage': (v) => { S.modal.vorlageId = v; S.modal.text = undefined; },
     'stat-jahr': (v) => { S.statJahr = v; },
     'stat-person': (v) => { S.statPerson = v; },
+    'stat-art': (v) => { S.statArt = v; },
+    'bericht-jahr': (v) => { S.berichtJahr = v; },
   };
   $app.addEventListener('change', (e) => {
     const k = e.target.dataset && e.target.dataset.wahl;
