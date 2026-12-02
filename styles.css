@@ -386,3 +386,26 @@ main.inhalt .fett, main.inhalt .gross, main.inhalt .klein, .fenster .fett { over
 .karte.bericht .kz td:last-child { text-align: right; }
 .karte.bericht { overflow-x: auto; }
 .karte.bericht .liste th { font-size: 0.8rem; color: var(--grau); }
+
+/* 0.9.0 */
+.nur-lesen { margin: 0 0.875rem; margin-top: 0.5rem; padding: 0.55rem 0.8rem; border-radius: 0.6rem; background: #EEF3FB; color: #1E3F73; font-size: 0.92rem; font-weight: 500; }
+.tel-zeile { display: flex; gap: 0.5rem; }
+.tel-zeile select { flex: 0 0 auto; max-width: 42%; }
+.tel-zeile input { flex: 1 1 auto; min-width: 0; }
+#tel-vorschau:empty { display: none; }
+ol.einf { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.55rem; }
+.suche svg { width: 1.2rem; height: 1.2rem; flex: none; color: #6B6B6B; }
+#such-liste { display: flex; flex-direction: column; gap: 0.5rem; }
+.leer .knopf { margin-top: 0.5rem; }
+#such-liste .karte { align-items: flex-start; text-align: left; width: 100%; font: inherit; }
+/* 0.10.0 Telefon mit Flagge */
+.tel-zeile { position: relative; align-items: stretch; }
+.tel-land { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 3rem; padding: 0 0.7rem; border: 1.5px solid #C4C4C4; border-radius: 0.75rem; background: var(--weiss); font-weight: 600; font-size: 1.05rem; cursor: pointer; line-height: 1; }
+.tel-flagge { font-size: 1.35rem; line-height: 1; display: inline-flex; align-items: center; }
+.tel-vw { line-height: 1; font-variant-numeric: tabular-nums; }
+.tel-pfeil { color: var(--grau); font-size: 0.85rem; line-height: 1; }
+.tel-zeile input[type="tel"] { flex: 1 1 auto; min-width: 0; letter-spacing: 0.02em; }
+.tel-liste { position: absolute; top: calc(100% + 0.35rem); left: 0; z-index: 20; width: min(17rem, 100%); background: var(--weiss); border: 1px solid #D6D6D6; border-radius: 0.75rem; box-shadow: 0 6px 18px rgba(0,0,0,0.14); padding: 0.25rem 0; max-height: 18rem; overflow-y: auto; }
+.tel-liste[hidden] { display: none; }
+.tel-liste button { display: flex; align-items: center; gap: 0.6rem; width: 100%; border: 0; background: none; padding: 0.6rem 0.8rem; font-size: 1rem; text-align: left; cursor: pointer; min-height: 2.75rem; }
+.tel-liste button .tel-vw { min-width: 3rem; font-weight: 600; }
