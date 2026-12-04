@@ -4,9 +4,20 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.10.0';
+  const APP_VERSION = '0.12.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.12.0', datum: '2026-12-04', punkte: [
+      'Verbindung zur Tablet-App (Doks): Wer beim Erstgespräch „Praktikum: Ja“ angibt, erscheint nach dem Senden automatisch als Interessent – mit Kurzinfo „Erstgespräch TT.MM.“.',
+      'Admin und Übungsleiter bekommen dazu sofort eine Benachrichtigung (Mehr → Erinnerungen: „Neu aus dem Erstgespräch“).',
+      'Aus dem Testmodus der Tablet-App kommen Testeinträge: gelbes Kennzeichen „Test“, keine Erinnerungen, nicht im Bericht, nicht in Anwesenheitsliste und Export.',
+      'Testeinträge lassen sich auf der Personenkarte mit „Testeintrag löschen“ entfernen – auch mit Terminen und Anwesenheiten, mit „Rückgängig“.',
+    ] },
+    { v: '0.11.0', datum: '2026-12-02', punkte: [
+      'Verbindung zur neuen FWKO-App (Freiwilligenkoordination): Praktikanten aus dem Erstgespräch erscheinen automatisch als Interessenten – mit dem Stand von Dokumenten und Schnupperdiensten.',
+      'Diese Haken pflegt die Freiwilligenkoordination; in der Volo-App sind sie nur zum Ansehen.',
+      'Sobald die FWKO die Unterlagen an die Bezirksstelle weitergeleitet hat, steht die Person hier auf „In Ausbildung“. Unter „Aktuell“ erinnert die App, sie in die Community aufzunehmen.',
+    ] },
     { v: '0.10.0', datum: '2026-12-02', punkte: [
       '„Einstellungen“ heißt jetzt „Mehr“ – mit neuem Symbol und Bereichen: Mein Gerät, Übungen, Erinnerungen, Vorlagen & Kataloge, Auswertungen, Team, Hilfe.',
       'Übungen: Standardzeit und Hinweis „nicht versendet“ direkt in der App einstellbar (Admin und Übungsleiter).',
@@ -462,6 +473,12 @@
     return D().Zuteilungen.filter((z) => z.Person_ID === pid && termin(z.Termin_ID) && termin(z.Termin_ID).Art === art)
       .sort((a, b) => String(termin(a.Termin_ID).Beginn).localeCompare(String(termin(b.Termin_ID).Beginn)));
   }
+  // Person kommt aus der FWKO-App: bis zur Weiterleitung pflegt die Freiwilligenkoordination die Interessenten-Haken
+  function vonFwko(p) { return !!(p && p.FWKO_ID); }
+  function fwkoPflegt(p) { return vonFwko(p) && p.Status === 'Interessent'; }
+  // Person kommt aus dem Erstgespräch am Tablet (Doks-App); Test = aus dem Testmodus der Doks-App
+  function ausDoks(p) { return !!(p && p.Doks_Vorgang); }
+  function istTest(p) { return !!(p && p.Test === 'ja'); }
   function abwesend(p) { return p.Abwesend_von && p.Abwesend_bis && p.Abwesend_von <= heute() && heute() <= p.Abwesend_bis; }
 
   function anfStand(p, a) {
@@ -646,7 +663,10 @@
     aktivePersonen().forEach((p) => {
       if (abwesend(p)) return;
       const pk = punkte(p);
-      if (p.Status === 'Interessent' && pk.length && pk.every((x) => x.st === 'ok')) {
+      if (p.Status === 'In Ausbildung' && vonFwko(p) && !p.Community_Eintritt) {
+        liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Von der FWKO übergeben', sub: name(p) + ' · in die Community aufnehmen', typ: 'community', frist: heute() });
+      }
+      if (p.Status === 'Interessent' && !vonFwko(p) && pk.length && pk.every((x) => x.st === 'ok')) {
         liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Bereit für die Community', sub: name(p) + ' · Schnupperdienste und Dokumente erledigt', typ: 'community', frist: heute() });
       }
       pk.forEach((x, i) => {
@@ -659,7 +679,7 @@
   }
   function meineAufgaben() { return D().Aufgaben.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am).sort((a, b) => String(a.Faellig_am || '9').localeCompare(String(b.Faellig_am || '9'))); }
 
-  function personLoeschbar(p) { return !D().Anwesenheiten.some((w) => w.Person_ID === p.ID) && !D().Zuteilungen.some((z) => z.Person_ID === p.ID); }
+  function personLoeschbar(p) { return istTest(p) || (!D().Anwesenheiten.some((w) => w.Person_ID === p.ID) && !D().Zuteilungen.some((z) => z.Person_ID === p.ID)); }
   function plusTage(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   const BLATT_TEXT = { Personen: 'Volontäre', Erledigungen: 'Haken', Termine: 'Terminkatalog', Zuteilungen: 'Termine bei Personen', Uebungsabende: 'Übungen', Anwesenheiten: 'Anwesenheit und Unterschriften', Taetigkeiten: 'Tätigkeiten', Taetigkeit_Personen: 'Tätigkeiten (Personen)', Aufgaben: 'Aufgaben', Vorlagen: 'Vorlagen', Zusagen: 'Zusagen', Anforderungen: 'Anforderungen' };
   const EINF_LEITUNG = [['Aktuell', 'Zeigt, was jetzt zu tun ist: Fristen der Volontäre, heutige Übung, deine Aufgaben.'], ['Volontäre', 'Alle Personen mit Status und Terminen. „+ Person“ legt jemanden an, Antippen öffnet die Karte.'], ['Übung', 'Übung anlegen, beim Termin antippen wer da ist, unterschreiben lassen, abschließen und als PDF teilen.'], ['Stunden', 'Eigene Tätigkeiten eintragen. Stunden aus Übungen kommen automatisch dazu.']];
@@ -977,7 +997,8 @@
     } else {
       haupt = wa ? '<a class="knopf haupt klein-k" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : zp;
       if (kannSchreiben()) {
-        if (x.anf) neben = '<button class="knopf klein-k" data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '">Erledigt ✓</button>';
+        if (x.anf && fwkoPflegt(p)) neben = '';
+        else if (x.anf) neben = '<button class="knopf klein-k" data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '">Erledigt ✓</button>';
         else if (x.zut && x.verpasst) neben = '<button class="knopf klein-k" data-act="zuteilen" data-id="' + p.ID + '" data-art="' + esc(x.art) + '">Neu zuordnen</button>';
         else if (x.zut) neben = '<button class="knopf klein-k" data-act="angemeldet" data-zid="' + x.zut.ID + '">Angemeldet ✓</button>';
       }
@@ -1052,7 +1073,8 @@
       const prozent = pk.length ? Math.round(done / pk.length * 100) : 0;
       h += '<div class="karte kompakt"><a href="#/person/' + p.ID + '" class="kompakt-link">' +
         '<div class="kompakt-oben"><span class="gross">' + esc(name(p)) + '</span>' +
-        (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">Interessent</span>' : '') +
+        (istTest(p) ? '<span class="pill s-due">Test</span>' : '') +
+        (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">' + (vonFwko(p) ? 'bei der FWKO' : 'Interessent') + '</span>' : '') +
         '<span class="kompakt-fort" aria-label="' + done + ' von ' + pk.length + ' erledigt"><span class="balken"><span style="width:' + prozent + '%;background:' + farbe + '"></span></span>' + done + '/' + pk.length + '</span></div>' +
         // Kurzinfo in eigener Zeile unter dem Namen, damit sie nicht untergeht
         (p.Bemerkung_kurz ? '<div class="klein kompakt-bem">' + esc(p.Bemerkung_kurz) + '</div>' : '') +
@@ -1075,6 +1097,11 @@
       (wa ? '<button class="knopf gruen" data-act="erinnern" data-id="' + p.ID + '">' + ICON.wa.replace('<svg', '<svg width="20" height="20"') + 'Erinnern</button>' : '') +
       (p.Status === 'In Ausbildung' && telefonWa(p.Telefon) ? '<button class="knopf" data-act="plan" data-id="' + p.ID + '">Plan schicken</button>' : '') +
       (schreib ? '<button class="knopf" data-act="person-bearbeiten" data-id="' + p.ID + '">' + ICON.stift.replace('<svg', '<svg width="20" height="20"') + 'Bearbeiten</button>' : '') + '</div>';
+    if (istTest(p)) {
+      h += '<div class="karte gelb"><div class="zeile"><span class="pill s-due">Test</span><span class="fett wachsen">Testeintrag</span></div>' +
+        '<div class="klein">Kommt aus dem Testmodus der Tablet-App. Bekommt keine Erinnerungen und zählt nicht im Bericht, in der Anwesenheitsliste und im Export. Nach dem Test bitte löschen.</div>' +
+        (schreib ? '<button class="dezent loeschen-link" type="button" data-act="person-loeschen" data-id="' + esc(p.ID) + '" style="align-self:flex-start">Testeintrag löschen</button>' : '') + '</div>';
+    }
     if (abwesend(p) || (p.Abwesend_von && p.Abwesend_von > heute())) {
       h += '<div class="hinweis-box"><div>Abwesend ' + lang(p.Abwesend_von) + ' bis ' + lang(p.Abwesend_bis) + (p.Abwesend_Grund ? ' · ' + esc(p.Abwesend_Grund) : '') + '. Erinnerungen sind in dieser Zeit pausiert.</div>' +
         (schreib ? '<div style="display:flex;gap:1rem;margin-top:0.2rem"><button class="dezent mini-link" data-act="abw-bearbeiten" data-id="' + p.ID + '">Bearbeiten</button><button class="dezent mini-link loeschen-link" data-act="abw-entfernen" data-id="' + p.ID + '">Entfernen</button></div>' : '') + '</div>';
@@ -1084,16 +1111,19 @@
         (p.Ende_Grund ? '<div>Grund: ' + esc(p.Ende_Grund) + (p.Ende_Kommentar ? ' · ' + esc(p.Ende_Kommentar) : '') + '</div>' : '') +
         (schreib ? '<div class="knopfreihe"><button class="knopf klein-k" data-act="person-bearbeiten" data-id="' + p.ID + '">Angaben korrigieren</button><button class="knopf klein-k" data-act="wieder-aufnehmen" data-id="' + p.ID + '">Wieder aufnehmen</button></div>' : '') + '</div>';
     }
-    if (schreib && p.Status === 'Interessent') h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
+    if (fwkoPflegt(p)) h += '<div class="hinweis-box"><b>Aufnahme läuft bei der Freiwilligenkoordination.</b> Stand: ' + esc(p.FWKO_Stand || '–') + '. Dokumente und Schnupperdienste trägt die FWKO ein; nach dem Weiterleiten an die Bezirksstelle steht die Person hier automatisch auf „In Ausbildung“.</div>';
+    else if (schreib && p.Status === 'Interessent') h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
+    if (p.Status === 'In Ausbildung' && vonFwko(p) && !p.Community_Eintritt) h += '<div class="karte gelb"><div class="fett">Von der FWKO übergeben</div><div class="klein">' + esc(p.FWKO_Stand || '') + '. Sobald ' + esc(p.Vorname) + ' in der Community ist, hier bestätigen – ab dann laufen die Fristen.</div>' + (schreib ? '<button class="knopf haupt" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>' : '') + '</div>';
     // Punkte
     if (pk.length) {
-      h += '<div class="abschnitt">' + (p.Status === 'Interessent' ? 'Vor der Community (Stütze)' : 'Ausbildung') + info('Haken setzen mit einem Tipp, das Datum wird automatisch eingetragen. Termine teilst du aus dem Katalog zu.') + '</div><div class="karte" style="gap:0">';
+      h += '<div class="abschnitt">' + (p.Status === 'Interessent' ? (fwkoPflegt(p) ? 'Aufnahme (FWKO)' : 'Vor der Community (Stütze)') : 'Ausbildung') + info('Haken setzen mit einem Tipp, das Datum wird automatisch eingetragen. Termine teilst du aus dem Katalog zu.') + '</div><div class="karte" style="gap:0">';
       pk.forEach((x, i) => {
         const trenn = i < pk.length - 1 ? 'border-bottom:1px solid #EEE;' : '';
         if (x.anf) {
           const e = erledigung(p.ID, x.anf.ID);
-          h += '<div class="zeile" style="padding:0.55rem 0;' + trenn + '"><button class="haken ' + (e ? 'an' : '') + '" ' + (schreib ? 'data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '"' : 'disabled') + ' aria-label="' + esc(x.anf.Name) + (e ? ' erledigt' : ' offen') + '">' + (e ? '✓' : '') + '</button>' +
-            '<div class="wachsen"><div class="fett">' + esc(x.anf.Name) + '</div><div class="klein t-' + x.st + '">' + (e ? 'erledigt am ' + lang(e.Erledigt_am) + (schreib ? ' <button class="dezent mini-link" data-act="erl-datum" data-eid="' + e.ID + '">Datum ändern</button>' : '') : esc(x.text)) + '</div></div></div>';
+          const hakenSchreib = schreib && !fwkoPflegt(p);
+          h += '<div class="zeile" style="padding:0.55rem 0;' + trenn + '"><button class="haken ' + (e ? 'an' : '') + '" ' + (hakenSchreib ? 'data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '"' : 'disabled') + ' aria-label="' + esc(x.anf.Name) + (e ? ' erledigt' : ' offen') + '">' + (e ? '✓' : '') + '</button>' +
+            '<div class="wachsen"><div class="fett">' + esc(x.anf.Name) + '</div><div class="klein t-' + x.st + '">' + (e ? 'erledigt am ' + lang(e.Erledigt_am) + (hakenSchreib ? ' <button class="dezent mini-link" data-act="erl-datum" data-eid="' + e.ID + '">Datum ändern</button>' : '') : esc(x.text)) + '</div></div></div>';
         } else {
           h += terminBlock(p, x, trenn, schreib);
         }
@@ -1113,7 +1143,8 @@
     if (p.Bemerkung) h += '<div class="abschnitt">Notiz</div><div class="karte" style="white-space:pre-wrap">' + esc(p.Bemerkung) + '</div>';
     h += '<div class="abschnitt">Kontakt</div><div class="karte" style="gap:0.25rem"><div>Telefon: ' + esc(p.Telefon || '–') + '</div><div>Dienstnummer: ' + esc(p.Dienstnummer || '–') + '</div>' +
       (p.Community_Eintritt ? '<div>In der Community seit ' + lang(p.Community_Eintritt) + '</div>' : '') +
-      (p.Daten_weitergeleitet ? '<div>Daten weitergeleitet am ' + lang(p.Daten_weitergeleitet) + '</div>' : '') + '</div>';
+      (p.Daten_weitergeleitet ? '<div>Daten weitergeleitet am ' + lang(p.Daten_weitergeleitet) + '</div>' : '') + (vonFwko(p) ? '<div class="klein">Aus der FWKO-App · ' + esc(p.FWKO_Stand || '') + '</div>' : '') +
+      (ausDoks(p) ? '<div class="klein">Aus dem Erstgespräch (Tablet) · Vorgang ' + esc(p.Doks_Vorgang) + (istTest(p) ? ' · Testmodus' : '') + '</div>' : '') + '</div>';
     if (schreib && (p.Status === 'In Ausbildung' || p.Status === 'Interessent')) {
       h += '<div class="knopfreihe" style="margin-top:0.5rem">' + (p.Status === 'In Ausbildung' ? '<button class="knopf gruen" data-act="abschliessen" data-id="' + p.ID + '">Abschließen</button>' : '') +
         '<button class="knopf" data-act="ausscheiden" data-id="' + p.ID + '">Ausscheiden</button></div>';
@@ -1493,11 +1524,12 @@
   ];
   const PUSH_THEMEN = [['fristen', 'Fristen der Volontäre', 'DSGVO/KI, Anmeldeschluss, Ergebnis eintragen'], ['uebung', 'Übung morgen und heute', 'Erinnerung an die Community, QR-Code bereithalten'],
     ['versand', 'Anwesenheitsliste nicht versendet', 'nach den eingestellten Tagen, dann montags'], ['aufgaben', 'Eigene Aufgaben fällig', 'am Vortag, am Tag selbst, überfällig montags'],
-    ['stunden', 'Stunden nicht übermittelt', 'am 1. und 5. für den Vormonat'], ['neue_aufgabe', 'Neue Aufgabe zugewiesen', 'sofort']];
+    ['stunden', 'Stunden nicht übermittelt', 'am 1. und 5. für den Vormonat'], ['neue_aufgabe', 'Neue Aufgabe zugewiesen', 'sofort'],
+    ['erstgespraech', 'Neu aus dem Erstgespräch', 'Praktikant am Tablet erfasst, sofort', ['Admin', 'Übungsleiter']]];
   const PUSH_ROLLEN = ['Admin', 'Übungsleiter', 'Support'];
   function pushRegeln() {
     let r = {}; try { r = JSON.parse(einstellung('Push_Regeln', '{}')) || {}; } catch (e) { r = {}; }
-    const o = {}; PUSH_THEMEN.forEach((t) => { o[t[0]] = Array.isArray(r[t[0]]) ? r[t[0]].filter((x) => PUSH_ROLLEN.indexOf(x) >= 0) : PUSH_ROLLEN.slice(); }); return o;
+    const o = {}; PUSH_THEMEN.forEach((t) => { o[t[0]] = Array.isArray(r[t[0]]) ? r[t[0]].filter((x) => PUSH_ROLLEN.indexOf(x) >= 0) : (t[3] || PUSH_ROLLEN).slice(); }); return o;
   }
   function seiteMehr(teil) {
     const eintrag = (href, text, extra) => '<a href="' + href + '"><span class="wachsen">' + text + (extra ? '<span class="klein" style="display:block;font-weight:500">' + esc(extra) + '</span>' : '') + '</span><span class="pfeil">›</span></a>';
@@ -1748,11 +1780,11 @@
   // ── Bericht für Ortsstellenleitung ─────────────────────────
   function berichtDaten(jahr) {
     const imJahr = (d) => String(d || '').slice(0, 4) === jahr;
-    const P = D().Personen;
-    const zut = D().Zuteilungen.filter((z) => termin(z.Termin_ID) && imJahr(termin(z.Termin_ID).Beginn));
+    const P = D().Personen.filter((p) => !istTest(p)); // Testeinträge zählen nicht
+    const zut = D().Zuteilungen.filter((z) => termin(z.Termin_ID) && imJahr(termin(z.Termin_ID).Beginn) && !istTest(person(z.Person_ID)));
     const art = (z) => termin(z.Termin_ID).Art;
     const ab = D().Uebungsabende.filter((a) => imJahr(a.Datum) && a.Datum <= heute());
-    const anw = D().Anwesenheiten.filter((w) => ab.some((a) => a.ID === w.Abend_ID));
+    const anw = D().Anwesenheiten.filter((w) => ab.some((a) => a.ID === w.Abend_ID) && !istTest(person(w.Person_ID)));
     const gruende = {};
     P.filter((p) => p.Status === 'Ausgeschieden' && imJahr(p.Ende_am)).forEach((p) => { const g = p.Ende_Grund || 'ohne Angabe'; gruende[g] = (gruende[g] || 0) + 1; });
     const team = D().Nutzer.map((n) => {
@@ -1953,6 +1985,9 @@
       ['Direkt erledigen', 'Jede Karte hat passende Knöpfe: „WhatsApp“ öffnet eine fertige Erinnerung, „Erledigt ✓“ hakt ab, „Angemeldet ✓“ vermerkt die Kursanmeldung, „Termin zuweisen“ wählt aus dem Katalog.'],
       ['Demnächst', 'Kommende Übungen, Kursbeginne, Abwesenheiten und wer länger nicht da war. Lässt sich zuklappen.']]],
     ['Volontäre', [
+      ['Aus dem Erstgespräch', 'Wer beim Erstgespräch am Tablet „Praktikum: Ja“ angibt, steht nach dem Senden automatisch als Interessent in der Liste – mit Kurzinfo „Erstgespräch TT.MM.“ und Telefonnummer. Admin und Übungsleiter bekommen dazu eine Benachrichtigung. Ab hier geht alles wie bei einem selbst angelegten Interessenten.'],
+      ['Testeinträge', 'Aus dem Testmodus der Tablet-App kommen Personen mit gelbem Kennzeichen „Test“. Sie bekommen keine Erinnerungen und zählen nicht im Bericht, in der Anwesenheitsliste und im Export. Nach dem Test auf der Personenkarte „Testeintrag löschen“ antippen – das entfernt auch Termine und Anwesenheiten; kurz danach geht noch „Rückgängig“.'],
+      ['Aus der FWKO-App', 'Praktikanten aus dem Erstgespräch kommen automatisch als Interessenten („bei der FWKO“). Dokumente und Schnupperdienste trägt die Freiwilligenkoordination ein, hier sind die Haken nur zum Ansehen. Nach dem Weiterleiten an die Bezirksstelle steht die Person auf „In Ausbildung“; unter „Aktuell“ erscheint dann „Von der FWKO übergeben“ – mit „Aufgenommen ✓“ setzt du den Community-Eintritt, ab dann laufen die Fristen.'],
       ['Liste', 'Suche nach Namen, Filter „In Ausbildung“, „Interessenten“, „Offene Punkte“ (keiner aktiv = alle) und Sortierung nach Dringlichkeit, Name, Fortschritt, Eintritt oder Anwesenheit. Der Balken zeigt den Fortschritt, darunter der wichtigste offene Punkt.'],
       ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen.'],
       ['Telefon', 'Links Flagge und Vorwahl antippen, um das Land zu wählen (Standard Österreich +43). Rechts die Nummer eintippen, z. B. 0664 1234567 – sie wird gleich nach Landesbrauch gruppiert, die führende 0 fällt weg. Gespeichert wird z. B. +43 664 123 45 67. Für andere Länder „Anderes Land“ wählen und mit + eingeben.'],
@@ -2129,7 +2164,7 @@
           (m.id ? feld('Dienstnummer (optional)', 'Dienstnummer', p.Dienstnummer) + '<div class="felder2">' + feld('In Community seit', 'Community_Eintritt', p.Community_Eintritt, 'date') + feld('Daten weitergeleitet am', 'Daten_weitergeleitet', p.Daten_weitergeleitet, 'date') + '</div>' +
             '<div class="abschnitt">Abwesenheit' + (p.Abwesend_von || p.Abwesend_bis ? '<button class="dezent mini-link loeschen-link" type="button" data-act="abw-leeren" style="margin-left:auto;text-transform:none;letter-spacing:0">Entfernen</button>' : '') + '</div><div class="felder2">' + feld('von', 'Abwesend_von', p.Abwesend_von, 'date') + feld('bis', 'Abwesend_bis', p.Abwesend_bis, 'date') + '</div>' + feld('Grund (z. B. Prüfungszeit, Urlaub)', 'Abwesend_Grund', p.Abwesend_Grund) : '') +
           '<button class="knopf haupt breit" type="submit">Speichern</button>' +
-          (m.id ? (personLoeschbar(p) ? '<button class="dezent loeschen-link" type="button" data-act="person-loeschen" data-id="' + esc(p.ID) + '">Person löschen (Fehleintrag)</button>' : '<div class="klein">Löschen geht nur ohne Termine und Anwesenheiten. Sonst „Ausscheiden“ verwenden.</div>') : '') + '</form>');
+          (m.id ? (personLoeschbar(p) ? '<button class="dezent loeschen-link" type="button" data-act="person-loeschen" data-id="' + esc(p.ID) + '">' + (istTest(p) ? 'Testeintrag löschen' : 'Person löschen (Fehleintrag)') + '</button>' : '<div class="klein">Löschen geht nur ohne Termine und Anwesenheiten. Sonst „Ausscheiden“ verwenden.</div>') : '') + '</form>');
       }
       case 'community': {
         const p = person(m.id);
@@ -2333,7 +2368,7 @@
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
     aktuell: [['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
-    person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
+    person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
     abend: [['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
@@ -2649,7 +2684,7 @@
   async function csvAnwesenheit() {
     const x = anwesenheitsDaten();
     const zeilen = [['Name'].concat(x.ab.map((a) => lang(a.Datum) + (a.Thema ? ' ' + a.Thema : ''))).concat(['Anzahl'])];
-    x.pers.forEach((p) => { const r = x.ab.map((a) => (x.da[a.ID + '|' + p.ID] ? 'x' : '')); zeilen.push([name(p)].concat(r).concat([String(r.filter(Boolean).length)])); });
+    x.pers.filter((p) => !istTest(p)).forEach((p) => { const r = x.ab.map((a) => (x.da[a.ID + '|' + p.ID] ? 'x' : '')); zeilen.push([name(p)].concat(r).concat([String(r.filter(Boolean).length)])); });
     const csv = '﻿' + zeilen.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const datei = new File([csv], 'Anwesenheit_' + heute() + '.csv', { type: 'text/csv' });
     if (navigator.canShare && navigator.canShare({ files: [datei] })) { try { await navigator.share({ files: [datei], title: 'Anwesenheitsverlauf' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -2783,7 +2818,7 @@
     community: (el) => { S.modal = { typ: 'community', id: el.dataset.id }; render(); },
     abschliessen: (el) => { S.modal = { typ: 'abschliessen', id: el.dataset.id }; render(); },
     ausscheiden: (el) => { S.modal = { typ: 'ausscheiden', id: el.dataset.id }; render(); },
-    anf: (el) => { anfUmschalten(el.dataset.id, el.dataset.aid); render(); },
+    anf: (el) => { if (fwkoPflegt(person(el.dataset.id))) { toast('Diese Haken pflegt die Freiwilligenkoordination in der FWKO-App.'); return; } anfUmschalten(el.dataset.id, el.dataset.aid); render(); },
     angemeldet: (el) => zutSetzen(el.dataset.zid, 'angemeldet'),
     zuteilen: (el) => { S.modal = { typ: 'zuteilen', id: el.dataset.id, art: el.dataset.art, ersetzen: !!el.dataset.ersetzen }; render(); },
     ergebnis: (el) => { S.modal = { typ: 'ergebnis', zid: el.dataset.zid }; render(); },
@@ -2880,11 +2915,16 @@
     'person-loeschen': async (el) => {
       const p = person(el.dataset.id); if (!p) return;
       if (!personLoeschbar(p)) { toast('Nicht möglich: Die Person hat schon Termine oder Anwesenheiten. Bitte „Ausscheiden“ verwenden.'); return; }
-      if (!(await frage(name(p) + ' endgültig löschen?\n\nNur für Fehleinträge (doppelt, Tippfehler, Test). Die Person verschwindet auch aus Historie und Statistik.'))) return;
+      const test = istTest(p);
+      if (!(await frage(test ? 'Testeintrag ' + name(p) + ' löschen?\n\nEntfernt auch seine Haken, Zusagen, Termine und Anwesenheiten.'
+        : name(p) + ' endgültig löschen?\n\nNur für Fehleinträge (doppelt, Tippfehler, Test). Die Person verschwindet auch aus Historie und Statistik.'))) return;
       const er = D().Erledigungen.filter((x) => x.Person_ID === p.ID), zs = D().Zusagen.filter((x) => x.Person_ID === p.ID);
-      const kopie = zeilenKopie('Personen', [p]).concat(zeilenKopie('Erledigungen', er), zeilenKopie('Zusagen', zs));
+      const aw = test ? D().Anwesenheiten.filter((x) => x.Person_ID === p.ID) : [], zt = test ? D().Zuteilungen.filter((x) => x.Person_ID === p.ID) : [];
+      const kopie = zeilenKopie('Personen', [p]).concat(zeilenKopie('Erledigungen', er), zeilenKopie('Zusagen', zs), zeilenKopie('Anwesenheiten', aw), zeilenKopie('Zuteilungen', zt));
       er.forEach((x) => aendern('Erledigungen', { ID: x.ID }, 'delete'));
       zs.forEach((x) => aendern('Zusagen', { ID: x.ID }, 'delete'));
+      aw.forEach((x) => aendern('Anwesenheiten', { ID: x.ID }, 'delete'));
+      zt.forEach((x) => aendern('Zuteilungen', { ID: x.ID }, 'delete'));
       aendern('Personen', { ID: p.ID }, 'delete');
       S.modal = null; location.hash = '#/volontaere';
       toast(name(p) + ' gelöscht.', 'Rückgängig', () => { wiederherstellen(kopie); location.hash = '#/person/' + p.ID; });
