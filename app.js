@@ -4,9 +4,14 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.12.0';
+  const APP_VERSION = '0.13.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.13.0', datum: '2026-12-04', punkte: [
+      '„Dokumente“ ist jetzt ein eigener Punkt direkt unter „Mehr“ – ohne Umweg über „Hilfe“.',
+      'Die Dokumente sind in drei Gruppen sortiert: Vorlagen, Erstgespräch und Allgemein. Antippen klappt eine Gruppe auf oder zu, die App merkt sich das.',
+      'Kompaktere Liste: Zeile antippen öffnet das PDF, der Pfeil rechts sendet es weiter.',
+    ] },
     { v: '0.12.0', datum: '2026-12-04', punkte: [
       'Verbindung zur Tablet-App (Doks): Wer beim Erstgespräch „Praktikum: Ja“ angibt, erscheint nach dem Senden automatisch als Interessent – mit Kurzinfo „Erstgespräch TT.MM.“.',
       'Admin und Übungsleiter bekommen dazu sofort eine Benachrichtigung (Mehr → Erinnerungen: „Neu aus dem Erstgespräch“).',
@@ -262,6 +267,7 @@
     plus: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     wa: '<svg viewBox="0 0 24 24" fill="none" stroke="#1D6B34" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.5 9.5c.3 1.8 2.2 3.8 4 4.2l1-1 1.8.8"/></svg>',
     tel: '<svg viewBox="0 0 24 24" fill="none" stroke="#1F4E8C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+    teilen: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
     stift: '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   };
 
@@ -1515,12 +1521,13 @@
   }
   const MEHR_BEREICHE = [
     ['geraet', 'Mein Gerät', 'Benachrichtigungen, Schrift, Abgleich, Abmelden', () => true],
+    ['dokumente', 'Dokumente', 'Vorlagen, Erstgespräch, Allgemein', () => true, '#/dokumente'],
     ['uebungen', 'Übungen', 'Standardzeiten, Hinweis „nicht versendet“', () => kannSchreiben()],
     ['erinnern', 'Erinnerungen', 'Benachrichtigungen: wann und wer woran', () => PUSH_ROLLEN.indexOf(S.auth.ich.Rolle) >= 0],
     ['vorlagen', 'Vorlagen & Kataloge', 'Terminkatalog, Nachrichtenvorlagen', () => true],
     ['auswertungen', 'Auswertungen', 'Bericht, Historie, Statistik, Verlauf', () => true],
     ['team', 'Team', 'Nutzerkonten einladen und verwalten', () => istAdmin()],
-    ['hilfe', 'Hilfe', 'Anleitung, Dokumente, Versionen', () => true],
+    ['hilfe', 'Hilfe', 'Anleitung, Versionen', () => true],
   ];
   const PUSH_THEMEN = [['fristen', 'Fristen der Volontäre', 'DSGVO/KI, Anmeldeschluss, Ergebnis eintragen'], ['uebung', 'Übung morgen und heute', 'Erinnerung an die Community, QR-Code bereithalten'],
     ['versand', 'Anwesenheitsliste nicht versendet', 'nach den eingestellten Tagen, dann montags'], ['aufgaben', 'Eigene Aufgaben fällig', 'am Vortag, am Tag selbst, überfällig montags'],
@@ -1533,10 +1540,10 @@
   }
   function seiteMehr(teil) {
     const eintrag = (href, text, extra) => '<a href="' + href + '"><span class="wachsen">' + text + (extra ? '<span class="klein" style="display:block;font-weight:500">' + esc(extra) + '</span>' : '') + '</span><span class="pfeil">›</span></a>';
-    const bereich = MEHR_BEREICHE.find((b) => b[0] === teil && b[3]());
+    const bereich = MEHR_BEREICHE.find((b) => b[0] === teil && b[3]() && !b[4]);
     if (!bereich) {
       let h = kopf('Mehr', S.auth.ich.Name + ' · ' + S.auth.ich.Rolle, { hilfe: 'mehr' }) + '<main class="inhalt"><div class="klein">Einstellungen, Auswertungen, Vorlagen und Hilfe.</div><div class="karte menue" style="padding:0 0.875rem">' +
-        MEHR_BEREICHE.filter((b) => b[3]()).map((b) => eintrag('#/mehr/' + b[0], esc(b[1]), b[2])).join('') + '</div>';
+        MEHR_BEREICHE.filter((b) => b[3]()).map((b) => eintrag(b[4] || '#/mehr/' + b[0], esc(b[1]), b[2])).join('') + '</div>';
       return h + '</main>' + leiste('mehr');
     }
     let h = kopf(bereich[1], 'Mehr', { zurueck: '#/mehr', hilfe: 'mehr' }) + '<main class="inhalt">';
@@ -1576,7 +1583,7 @@
     } else if (teil === 'team') {
       h += menue([eintrag('#/nutzer', 'Nutzerkonten', D().Nutzer.filter((n) => n.Aktiv !== 'geloescht').length + ' Konten')]);
     } else if (teil === 'hilfe') {
-      h += menue([eintrag('#/anleitung', 'Anleitung der App'), eintrag('#/dokumente', 'Dokumente / Anleitungen'), eintrag('#/versionen', 'Versionen', 'Version ' + APP_VERSION)]);
+      h += menue([eintrag('#/anleitung', 'Anleitung der App'), eintrag('#/versionen', 'Versionen', 'Version ' + APP_VERSION)]);
     }
     return h + '</main>' + leiste('mehr');
   }
@@ -1842,14 +1849,18 @@
   // ── Anleitungen & Dokumente (aus dem Drive-Ordner „Dokumente“) ──
   function dokuName(n) { return String(n).replace(/\.pdf$/i, '').replace(/_\d{8}$/, '').replace(/_+/g, ' ').replace(/Pr fung/, 'Prüfung').replace(/Kurs-Prüfung/, 'Kurs- & Prüfung').trim(); }
   function groesseText(b) { return b > 1048576 ? zahlText(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  // Gruppen = Unterordner im Drive-Ordner „Dokumente“ (seit 0.13.0)
+  const DOKU_KAT = [['vorlagen', 'Vorlagen'], ['erstgespraech', 'Erstgespräch'], ['allgemein', 'Allgemein']];
+  const DOKU_LS = 'volo.doku.liste2';
   async function dokuListeLaden() {
-    S.doku = S.doku || { liste: lade('volo.doku.liste', null) };
+    S.doku = S.doku || { liste: lade(DOKU_LS, null) };
     if (!navigator.onLine) return;
     S.doku.laedt = true;
     try {
       const r = await api({ action: 'dokumente_liste', key: S.auth.key });
       if (!r.ok) throw new Error(r.fehler);
-      S.doku.liste = r.dokumente; S.doku.fehler = ''; speichere('volo.doku.liste', r.dokumente);
+      if (!Array.isArray(r.kategorien)) throw new Error('Die Schnittstelle ist noch nicht auf Version 0.13.0. Bitte neu bereitstellen.');
+      S.doku.liste = r.dokumente; S.doku.fehler = ''; speichere(DOKU_LS, r.dokumente);
     } catch (e) { S.doku.fehler = e.message || String(e); }
     S.doku.laedt = false;
     if (route()[0] === 'dokumente' && !S.modal) render();
@@ -1868,18 +1879,22 @@
     return new File([blob], r.name || d.name, { type: blob.type });
   }
   function seiteDokumente() {
-    if (!S.doku) { S.doku = { liste: lade('volo.doku.liste', null) }; dokuListeLaden(); }
+    if (!S.doku) { S.doku = { liste: lade(DOKU_LS, null) }; dokuListeLaden(); }
     const D2 = S.doku;
-    let h = kopf('Dokumente / Anleitungen', '', { zurueck: '#/mehr/hilfe', hilfe: 'dokumente' }) + '<main class="inhalt">';
-    h += '<div class="klein">Antippen zum Ansehen. „Senden“ gibt das PDF weiter, z. B. per WhatsApp oder E-Mail. Einmal geöffnete Dokumente gehen auch ohne Internet.</div>';
+    let h = kopf('Dokumente', 'Mehr', { zurueck: '#/mehr', hilfe: 'dokumente' }) + '<main class="inhalt">';
+    h += '<div class="klein">Antippen zum Ansehen, Pfeil rechts zum Senden (z. B. WhatsApp, E-Mail). Einmal geöffnet, geht es auch ohne Internet.</div>';
     if (D2.fehler) h += '<div class="hinweis-box">Liste konnte nicht geladen werden: ' + esc(D2.fehler) + '</div>';
     if (!D2.liste) h += '<div class="leer">' + (D2.laedt || navigator.onLine ? 'Wird geladen …' : 'Für die erste Anzeige braucht es Internet.') + '</div>';
-    else if (!D2.liste.length) h += '<div class="leer">Noch keine Dokumente im Ordner „Dokumente“.</div>';
-    else D2.liste.forEach((d) => {
-      h += '<div class="karte doku-karte"><button class="text-knopf zeile" data-act="doku-ansehen" data-id="' + esc(d.id) + '"><span class="doku-icon" aria-hidden="true">PDF</span><span class="wachsen"><span class="fett" style="display:block">' + esc(dokuName(d.name)) + '</span><span class="klein">Stand ' + esc(zeitstempel(d.geaendert).slice(0, 10)) + ' · ' + groesseText(d.groesse) + '</span></span><span class="pfeil" aria-hidden="true">›</span></button>' +
-        '<div class="knopfreihe"><button class="knopf haupt klein-k" data-act="doku-ansehen" data-id="' + esc(d.id) + '">Ansehen</button><button class="knopf klein-k" data-act="doku-senden" data-id="' + esc(d.id) + '">Senden</button></div></div>';
+    else DOKU_KAT.forEach((k, n) => {
+      const liste = D2.liste.filter((d) => d.kat === k[0]);
+      const offen = lade('volo.doku.auf.' + k[0], n === 2);
+      h += '<details class="anl doku-gruppe" data-merk="volo.doku.auf.' + k[0] + '"' + (offen ? ' open' : '') + '><summary>' + esc(k[1]) + '<span class="klein doku-zahl">' + liste.length + '</span></summary>' +
+        (liste.length ? liste.map((d) => '<div class="doku-zeile"><button class="text-knopf doku-oeffnen" data-act="doku-ansehen" data-id="' + esc(d.id) + '"><span class="doku-icon klein-icon" aria-hidden="true">PDF</span>' +
+          '<span class="wachsen"><span class="doku-name">' + esc(dokuName(d.name)) + '</span><span class="klein">' + esc(zeitstempel(d.geaendert).slice(0, 10)) + ' · ' + groesseText(d.groesse) + '</span></span></button>' +
+          '<button class="doku-senden" data-act="doku-senden" data-id="' + esc(d.id) + '" aria-label="' + esc(dokuName(d.name)) + ' senden">' + ICON.teilen + '</button></div>').join('')
+          : '<div class="doku-leer klein">Noch keine Dokumente in dieser Gruppe.</div>') + '</details>';
     });
-    if (istAdmin()) h += '<div class="info-box"><b>Dokumente austauschen (nur für Admin sichtbar):</b> In Google Drive im Ordner „RK-SBG_Volo-App“ → „Dokumente“ die PDF ersetzen oder neu hochladen. Die App zeigt automatisch den neuesten Stand.</div>';
+    if (istAdmin()) h += '<div class="info-box"><b>Dokumente austauschen (nur für Admin sichtbar):</b> In Google Drive im Ordner „RK-SBG_Volo-App“ → „Dokumente“ die PDF in den passenden Unterordner legen: „Vorlagen“, „Erstgespräch“ oder „Allgemein“. Andere Dateien als PDF zeigt die App nicht.</div>';
     if (D2.liste && navigator.onLine) h += '<button class="dezent" data-act="doku-neu">Liste aktualisieren</button>';
     return h + '</main>' + leiste('mehr');
   }
@@ -2015,7 +2030,7 @@
       ['Excel-Datei', 'Unten in der Statistik: „Stunden als Excel-Datei (CSV)“ – alle Einträge des gewählten Jahres (und der gewählten Person) mit Datum, Art und Stunden.'],
       ['Übersicht', 'Oben die Zähler „für mich · vergeben · alle offen · erledigt“. Text antippen = bearbeiten, Kästchen = erledigt (mit „Rückgängig“). Neue Aufgaben werden beim Start und per Benachrichtigung gemeldet.']]],
     ['Mehr', [
-      ['Aufbau', '„Mehr“ unten rechts ist in Bereiche gegliedert: Mein Gerät, Übungen, Erinnerungen, Vorlagen & Kataloge, Auswertungen, Team (Admin) und Hilfe. Jeder Bereich öffnet ein eigenes Untermenü.'],
+      ['Aufbau', '„Mehr“ unten rechts ist in Bereiche gegliedert: Mein Gerät, Dokumente, Übungen, Erinnerungen, Vorlagen & Kataloge, Auswertungen, Team (Admin) und Hilfe. „Dokumente“ führt direkt zur Liste, die anderen Bereiche öffnen ein eigenes Untermenü.'],
       ['Benachrichtigungen', 'Unter „Mein Gerät“ schaltest du sie für dieses Handy ein. „Test senden“ prüft die Zustellung. Unter „Erinnerungen“ legt der Admin die Uhrzeit der Morgen-Zusammenfassung fest und welche Rolle (Admin, Übungsleiter, Support) woran erinnert wird; die anderen sehen dort, was sie bekommen.'],
       ['Übungen', 'Standardzeit neuer Übungen und nach wie vielen Tagen der Hinweis „Anwesenheitsliste nicht versendet“ kommt. Ändern dürfen Admin und Übungsleiter.'],
       ['Nachrichtenvorlagen', 'Alle Texte für Erinnerungen, Einladungen und den Ausbildungsplan anpassen. {Vorname} usw. werden beim Senden ersetzt.'],
@@ -2024,7 +2039,7 @@
       ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin (alles plus Nutzer), Übungsleiter (alles), Support (Übungen, Anwesenheit, Aufgaben, eigene Stunden), Hospitant (nur ansehen), Ortsstellenleitung (ansehen plus Bericht). „Rolle ändern“ weist eine andere Rolle zu.'],
       ['Namen der Nutzer', 'Neue Nutzer immer mit Vor- und Nachname. „Name ändern“ korrigiert einen Namen – auch als Kursleiter in bisherigen Übungen. Gleiche Namen sind nicht erlaubt.'],
       ['Bericht', 'Mehr → Auswertungen → Bericht zeigt für ein Jahr Volontäre, Kurse, Prüfungen, Übungen und die Stunden des Teams. „Als PDF teilen“ schickt ihn z. B. an die Ortsstellenleitung. Sichtbar für Admin, Übungsleiter und Ortsstellenleitung.'],
-      ['Dokumente / Anleitungen', 'Leitfaden und Anleitungen für Volontäre: antippen zeigt das PDF direkt in der App (mit + und − zoomen), „Senden“ gibt es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys.'],
+      ['Dokumente', 'Mehr → Dokumente: drei einklappbare Gruppen – Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Zeile antippen zeigt das PDF direkt in der App (mit + und − zoomen), der Pfeil rechts sendet es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys. Welche Gruppen offen sind, merkt sich das Handy.'],
       ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
       ['Einführung', '„Kurze Einführung“ zeigt nochmal, was deine Rolle in der App tun kann.'],
       ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.']]],
@@ -2382,7 +2397,7 @@
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
     nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.'], ['Löschen', '„Nutzer löschen“ entfernt das Konto ganz. Hat die Person schon Stunden oder Aufgaben, bleibt ihr Name in Nachweisen und Statistik erhalten; zur Auswahl steht sie nirgends mehr.']],
-    dokumente: [['Dokumente', 'Hier liegen der Leitfaden und die Anleitungen für Volontäre. „Öffnen“ zeigt das PDF, „Senden“ gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin ersetzt die PDF in Google Drive im Ordner „Dokumente“ – die App zeigt dann automatisch den neuen Stand.']],
+    dokumente: [['Dokumente', 'Drei Gruppen: Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Tippe auf eine Gruppe, um sie auf- oder zuzuklappen – das Handy merkt sich das. Die Zahl zeigt, wie viele Dokumente drin sind.'], ['Ansehen und senden', 'Zeile antippen zeigt das PDF in der App. Der Pfeil rechts gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin legt die PDF in Google Drive unter „Dokumente“ in den passenden Unterordner (Vorlagen, Erstgespräch, Allgemein) – die App zeigt dann automatisch den neuen Stand. Nur PDFs werden angezeigt.']],
     mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
   // Welches Kapitel der App-Anleitung gehört zu welchem Bereich

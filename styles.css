@@ -409,3 +409,14 @@ ol.einf { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column
 .tel-liste[hidden] { display: none; }
 .tel-liste button { display: flex; align-items: center; gap: 0.6rem; width: 100%; border: 0; background: none; padding: 0.6rem 0.8rem; font-size: 1rem; text-align: left; cursor: pointer; min-height: 2.75rem; }
 .tel-liste button .tel-vw { min-width: 3rem; font-weight: 600; }
+
+/* 0.13.0 Dokumente: einklappbare Gruppen, kompakte Zeilen */
+details.doku-gruppe { overflow: hidden; }
+details.doku-gruppe > summary { min-height: 3rem; padding: 0.65rem 0.9rem; }
+details.doku-gruppe > summary .doku-zahl { background: var(--grau-hell); border-radius: 0.7rem; min-width: 1.6rem; padding: 0.05rem 0.45rem; text-align: center; font-weight: 700; font-size: 0.8rem; }
+.doku-zeile { display: flex; align-items: center; border-top: 1px solid #EEE; }
+.doku-oeffnen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.25rem 0.45rem 0.9rem; min-height: 3.25rem; }
+.doku-icon.klein-icon { width: 1.75rem; height: 2.1rem; font-size: 0.6rem; padding-bottom: 0.2rem; border-radius: 0.3rem; }
+.doku-name { display: block; font-weight: 600; font-size: 0.97rem; line-height: 1.25; overflow-wrap: anywhere; }
+.doku-senden { flex: none; width: 3rem; height: 3rem; margin-right: 0.25rem; border: 0; border-radius: 0.75rem; background: none; color: var(--rot-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.doku-leer { padding: 0.65rem 0.9rem 0.8rem; border-top: 1px solid #EEE; }
