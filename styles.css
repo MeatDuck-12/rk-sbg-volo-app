@@ -435,3 +435,22 @@ details.doku-gruppe > summary .doku-zahl { background: var(--grau-hell); border-
 .wahl.pub-name select { min-height: 3.25rem; font-size: 1.05rem; }
 .pub-liste { display: flex; flex-direction: column; gap: 0.4rem; padding: 0 0.6rem 0.7rem; }
 .pub-liste .anw { border-color: #EEE; }
+
+/* 0.15.1 Volontäre: Termin-Gruppen einklappbar · Übung: Gruppen nach Zusage */
+details.termin-gruppe { margin-top: 0.4rem; background: #ECEAE7; }
+details.termin-gruppe > summary { align-items: flex-start; }
+details.termin-gruppe > summary .doku-zahl { background: var(--weiss); margin-top: 0.1rem; }
+details.termin-gruppe > summary::after { margin-top: 0.1rem; }
+.termin-kopf-text { display: flex; flex-direction: column; gap: 0.15rem; font-weight: 400; font-size: 1rem; min-width: 0; }
+.termin-kopf-text .termin-titel { font-size: 1.05rem; }
+.termin-kopf-text .pill { align-self: flex-start; }
+.termin-kopf-text .termin-info b { color: var(--tinte); }
+details.termin-gruppe.naechster-termin { background: var(--gelb-hell); box-shadow: inset 4px 0 0 #D99A00; }
+details.termin-gruppe.naechster-termin .termin-titel { color: var(--gelb); }
+details.termin-gruppe.naechster-termin .pill { background: var(--weiss); }
+.termin-liste { display: flex; flex-direction: column; gap: 0.5rem; padding: 0 0.6rem 0.7rem; }
+details.abend-gruppe .anw { border-color: #EEE; }
+details.abend-gruppe .pub-liste, details.pub-gruppe .pub-liste { padding: 0 0.4rem 0.5rem; }
+details.abend-gruppe .anw { flex-wrap: wrap; padding: 0.5rem 0.6rem; }
+details.abend-gruppe .anw > .wachsen { min-width: 9rem; }
+details.abend-gruppe .anw > .knopf, details.abend-gruppe .anw > .klein { margin-left: auto; }
