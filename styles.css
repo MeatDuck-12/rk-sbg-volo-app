@@ -420,3 +420,18 @@ details.doku-gruppe > summary .doku-zahl { background: var(--grau-hell); border-
 .doku-name { display: block; font-weight: 600; font-size: 0.97rem; line-height: 1.25; overflow-wrap: anywhere; }
 .doku-senden { flex: none; width: 3rem; height: 3rem; margin-right: 0.25rem; border: 0; border-radius: 0.75rem; background: none; color: var(--rot-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .doku-leer { padding: 0.65rem 0.9rem 0.8rem; border-top: 1px solid #EEE; }
+
+/* 0.14.0 Volontäre nach Kurs-Terminen */
+.termin-kopf { margin-top: 0.4rem; padding: 0.55rem 0.8rem; border-radius: 0.9rem; background: #ECEAE7; display: flex; flex-direction: column; gap: 0.15rem; }
+.termin-kopf .klein b { color: var(--tinte); }
+.termin-kopf.naechster-termin { background: var(--gelb-hell); box-shadow: inset 4px 0 0 #D99A00; }
+.termin-kopf.naechster-termin .fett { color: var(--gelb); }
+.mit-anmeldung .kompakt-oben { flex-wrap: wrap; row-gap: 0.25rem; }
+.termin-kopf .zeile { flex-wrap: wrap; gap: 0.2rem 0.5rem; }
+.termin-kopf .zeile .wachsen { flex: 1 1 auto; min-width: auto; overflow-wrap: normal; }
+.termin-kopf.naechster-termin .pill { background: var(--weiss); }
+
+/* 0.15.0 Zusage-Link: Namens-Auswahl · QR-Check-in: Gruppen nach Zusage */
+.wahl.pub-name select { min-height: 3.25rem; font-size: 1.05rem; }
+.pub-liste { display: flex; flex-direction: column; gap: 0.4rem; padding: 0 0.6rem 0.7rem; }
+.pub-liste .anw { border-color: #EEE; }

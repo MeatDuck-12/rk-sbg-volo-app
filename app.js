@@ -4,9 +4,21 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.13.0';
+  const APP_VERSION = '0.15.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.15.0', datum: '2026-12-07', punkte: [
+      'Volontäre: „Nach Kurs-Terminen“ steht jetzt ganz oben in der Auswahl „Sortieren“. Der nächste Termin ist gelb hinterlegt.',
+      'Anwesenheitsliste (PDF): Kursleiter, Team und Volontäre stehen alle in der Liste – Kursleiter zuerst, dann das Team, dann die Volontäre. Der Kursleiter steht weiter auch oben im Kopf.',
+      'Zusage-Link: Volontäre wählen ihren Namen aus einer Auswahlliste (nach Vorname sortiert).',
+      'QR-Check-in: Namen gruppiert nach „Zugesagt“, „Keine Antwort“ und „Abgesagt“, zum Auf- und Zuklappen.',
+      'Freie Texte (Kommentar, Bemerkung, Thema …) werden immer als Text gespeichert – z. B. „11.12.“ wird nicht mehr zu einem Datum, „- später“ nicht mehr zu einem Tabellenfehler.',
+    ] },
+    { v: '0.14.0', datum: '2026-12-07', punkte: [
+      'Volontäre: Neue oberste Auswahl „Nach Kurs-Terminen“ – zeigt je Kurs, Übungstag und Prüfung, wer zugeteilt ist und wer schon angemeldet ist.',
+      'Der nächste Termin ist farbig hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unten unter „Ohne Termin“.',
+      'Zusage-Link: Eine Antwort lässt sich wieder ändern (z. B. von „Ich komme“ auf „Ich komme nicht“). Vorher kam eine Fehlermeldung der Tabelle.',
+    ] },
     { v: '0.13.0', datum: '2026-12-04', punkte: [
       '„Dokumente“ ist jetzt ein eigener Punkt direkt unter „Mehr“ – ohne Umweg über „Hilfe“.',
       'Die Dokumente sind in drei Gruppen sortiert: Vorlagen, Erstgespräch und Allgemein. Antippen klappt eine Gruppe auf oder zu, die App merkt sich das.',
@@ -1041,8 +1053,10 @@
       (kannSchreiben() ? '<button class="fab" data-act="person-neu">' + ICON.plus + 'Person</button>' : '') + leiste('volontaere');
     return h;
   }
-  const V_SORT = [['dring', 'Nach Dringlichkeit'], ['vname', 'Vorname A–Z'], ['vname-za', 'Vorname Z–A'], ['nname', 'Nachname A–Z'], ['nname-za', 'Nachname Z–A'],
+  const V_SORT = [['termin', 'Nach Kurs-Terminen'], ['dring', 'Nach Dringlichkeit'], ['vname', 'Vorname A–Z'], ['vname-za', 'Vorname Z–A'], ['nname', 'Nachname A–Z'], ['nname-za', 'Nachname Z–A'],
     ['fort-wenig', 'Fortschritt: am wenigsten zuerst'], ['fort-viel', 'Fortschritt: am meisten zuerst'], ['seit-neu', 'Dabei seit: neueste zuerst'], ['seit-alt', 'Dabei seit: am längsten zuerst'], ['anw', 'Anwesenheit: am wenigsten zuerst']];
+  // Seit 0.15.0 ist „Nach Kurs-Terminen“ eine Möglichkeit unter „Sortieren“ (innerhalb der Gruppen nach Dringlichkeit)
+  function vGruppe() { return vSort() === 'termin' ? 'termin' : ''; }
   function vSort() { if (!S.vSort) S.vSort = lade('volo.vsort', 'dring'); return S.vSort; }
   function gefiltertePersonen() {
     const f = S.filter;
@@ -1071,24 +1085,59 @@
     const liste = gefiltertePersonen();
     let h = '<div class="klein">' + (f.ausb === f.int ? 'Alle' : f.ausb ? 'In Ausbildung' : 'Interessenten') + ' · ' + liste.length + (liste.length === 1 ? ' Person' : ' Personen') + '</div>';
     if (!liste.length) h += aktivePersonen().length ? '<div class="leer">Keine Personen für diesen Filter.</div>' : '<div class="leer">Noch keine Volontäre eingetragen.' + (kannSchreiben() ? ' <button class="knopf klein-k" data-act="person-neu">Person anlegen</button>' : '') + '</div>';
-    liste.forEach((x) => {
+    if (vGruppe() === 'termin' && liste.length) return h + gruppenHtml(liste);
+    liste.forEach((x) => { h += personKarte(x); });
+    return h;
+  }
+  function personKarte(x, zusatz) {
       const p = x.p, pk = x.pk, n = naechster(pk);
       const done = pk.filter((k) => k.st === 'ok' || k.st === 'reg').length;
       const farbe = { ok: '#2E8B4A', reg: '#2E6FB8', due: '#D99A00', miss: '#C8001A', open: '#9A9A9A' }[n.st];
       const wa = (n.st === 'due' || n.st === 'miss') ? waLink(p, nachricht(p, n)) : '';
       const prozent = pk.length ? Math.round(done / pk.length * 100) : 0;
-      h += '<div class="karte kompakt"><a href="#/person/' + p.ID + '" class="kompakt-link">' +
+      return '<div class="karte kompakt' + (zusatz ? ' mit-anmeldung' : '') + '"><a href="#/person/' + p.ID + '" class="kompakt-link">' +
         '<div class="kompakt-oben"><span class="gross">' + esc(name(p)) + '</span>' +
-        (istTest(p) ? '<span class="pill s-due">Test</span>' : '') +
+        (istTest(p) ? '<span class="pill s-due">Test</span>' : '') + (zusatz || '') +
         (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">' + (vonFwko(p) ? 'bei der FWKO' : 'Interessent') + '</span>' : '') +
         '<span class="kompakt-fort" aria-label="' + done + ' von ' + pk.length + ' erledigt"><span class="balken"><span style="width:' + prozent + '%;background:' + farbe + '"></span></span>' + done + '/' + pk.length + '</span></div>' +
         // Kurzinfo in eigener Zeile unter dem Namen, damit sie nicht untergeht
         (p.Bemerkung_kurz ? '<div class="klein kompakt-bem">' + esc(p.Bemerkung_kurz) + '</div>' : '') +
         '<div class="t-' + n.st + ' naechster"><span aria-hidden="true">' + SYM[n.st] + '</span> ' + esc(n.text) + '</div></a>' +
         (wa ? '<a class="rund-icon" style="background:#E3F2E7" href="' + wa + '" target="_blank" rel="noopener" aria-label="' + esc(p.Vorname) + ' per WhatsApp erinnern">' + ICON.wa + '</a>' : '') + '</div>';
+  }
+  // Gruppiert nach kommenden Kurs-, Übungstag- und Prüfungsterminen (Zuteilungen ohne Ergebnis). Eine Person kann in mehreren Gruppen stehen.
+  function terminGruppen(liste) {
+    const idx = {}; liste.forEach((x) => { idx[x.p.ID] = x; });
+    const gruppen = {}, mitTermin = {};
+    D().Zuteilungen.forEach((z) => {
+      const t = D().Termine.find((tt) => tt.ID === z.Termin_ID), x = idx[z.Person_ID];
+      if (!t || !x || ['', 'offen'].indexOf(String(z.Ergebnis || '')) < 0 || String(t.Ende || t.Beginn) < heute()) return;
+      (gruppen[t.ID] = gruppen[t.ID] || { t: t, leute: [] }).leute.push({ x: x, z: z });
+      mitTermin[x.p.ID] = true;
     });
+    const liste2 = Object.values(gruppen).sort((a, b) => String(a.t.Beginn).localeCompare(String(b.t.Beginn)) || ARTEN.indexOf(a.t.Art) - ARTEN.indexOf(b.t.Art));
+    return { gruppen: liste2, ohne: liste.filter((x) => !mitTermin[x.p.ID]) };
+  }
+  function gruppenHtml(liste) {
+    const G = terminGruppen(liste);
+    let h = '';
+    G.gruppen.forEach((g, n) => {
+      const t = g.t, an = g.leute.filter((l) => l.z.Angemeldet_am).length, erster = n === 0;
+      const bis = t.Ende && t.Ende !== t.Beginn ? '–' + kurz(t.Ende) : '';
+      const schluss = t.Anmeldeschluss ? (String(t.Anmeldeschluss) < heute() ? 'Anmeldeschluss vorbei' : 'Anmeldeschluss ' + kurz(t.Anmeldeschluss)) : '';
+      h += '<div class="termin-kopf' + (erster ? ' naechster-termin' : '') + '"><div class="zeile"><span class="wachsen fett">' + esc(terminName(t)) + '</span>' + (erster ? '<span class="pill s-due">Nächster Termin</span>' : '') + '</div>' +
+        '<div class="klein">' + kurz(t.Beginn) + bis + (schluss ? ' · ' + schluss : '') + ' · <b>' + an + ' von ' + g.leute.length + ' angemeldet</b></div></div>';
+      g.leute.sort((a, b) => (a.z.Angemeldet_am ? 1 : 0) - (b.z.Angemeldet_am ? 1 : 0) || String(a.x.p.Vorname).localeCompare(String(b.x.p.Vorname), 'de'));
+      g.leute.forEach((l) => { h += personKarte(l.x, l.z.Angemeldet_am ? '<span class="pill s-ok">angemeldet ✓</span>' : '<span class="pill s-due">nicht angemeldet</span>'); });
+    });
+    if (!G.gruppen.length) h += '<div class="leer">Niemand ist einem kommenden Termin zugeteilt.</div>';
+    if (G.ohne.length) {
+      h += '<div class="termin-kopf"><div class="fett">Ohne Termin</div><div class="klein">' + G.ohne.length + (G.ohne.length === 1 ? ' Person' : ' Personen') + ' ohne kommenden Kurs, Übungstag oder Prüfung</div></div>';
+      G.ohne.forEach((x) => { h += personKarte(x); });
+    }
     return h;
   }
+
 
   // ── Personenkarte ───────────────────────────────────────────
   function seitePerson(id) {
@@ -2000,6 +2049,7 @@
       ['Direkt erledigen', 'Jede Karte hat passende Knöpfe: „WhatsApp“ öffnet eine fertige Erinnerung, „Erledigt ✓“ hakt ab, „Angemeldet ✓“ vermerkt die Kursanmeldung, „Termin zuweisen“ wählt aus dem Katalog.'],
       ['Demnächst', 'Kommende Übungen, Kursbeginne, Abwesenheiten und wer länger nicht da war. Lässt sich zuklappen.']]],
     ['Volontäre', [
+      ['Nach Kurs-Terminen', 'Volontäre → Sortieren → „Nach Kurs-Terminen“ (ganz oben): zeigt je kommendem Kurs, Übungstag und Prüfung, wer zugeteilt und wer schon angemeldet ist (grün ✓ angemeldet, gelb nicht angemeldet). Der nächste Termin ist gelb hervorgehoben, darunter „Ohne Termin“. Die Auswahl bleibt gespeichert.'],
       ['Aus dem Erstgespräch', 'Wer beim Erstgespräch am Tablet „Praktikum: Ja“ angibt, steht nach dem Senden automatisch als Interessent in der Liste – mit Kurzinfo „Erstgespräch TT.MM.“ und Telefonnummer. Admin und Übungsleiter bekommen dazu eine Benachrichtigung. Ab hier geht alles wie bei einem selbst angelegten Interessenten.'],
       ['Testeinträge', 'Aus dem Testmodus der Tablet-App kommen Personen mit gelbem Kennzeichen „Test“. Sie bekommen keine Erinnerungen und zählen nicht im Bericht, in der Anwesenheitsliste und im Export. Nach dem Test auf der Personenkarte „Testeintrag löschen“ antippen – das entfernt auch Termine und Anwesenheiten; kurz danach geht noch „Rückgängig“.'],
       ['Aus der FWKO-App', 'Praktikanten aus dem Erstgespräch kommen automatisch als Interessenten („bei der FWKO“). Dokumente und Schnupperdienste trägt die Freiwilligenkoordination ein, hier sind die Haken nur zum Ansehen. Nach dem Weiterleiten an die Bezirksstelle steht die Person auf „In Ausbildung“; unter „Aktuell“ erscheint dann „Von der FWKO übergeben“ – mit „Aufgenommen ✓“ setzt du den Community-Eintritt, ab dann laufen die Fristen.'],
@@ -2016,6 +2066,8 @@
       ['Team und Kopieren', 'Wer Kursleiter ist, wird im Team automatisch angehakt. „Kopieren für nächste Woche“ in der Übung legt dieselbe Übung (Zeit, Thema, Team) 7 Tage später an.'],
       ['Einladung und Zusagen', '„Einladung“ erstellt einen Text mit Link für die WhatsApp-Community. Volontäre wählen ihren Namen, bestätigen mit den letzten 3 Ziffern ihrer Handynummer und sagen zu oder ab – änderbar bis 30 Minuten nach Beginn. Im selben Fenster siehst du alle Antworten und erinnerst Offene einzeln. Am Vortag erinnert dich „Aktuell“ an die Erinnerung.'],
       ['QR-Check-in', '„QR-Code“ zeigen oder ausdrucken. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste („Bestätigen“ oder „Alle bestätigen“). Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
+      ['Namen beim Check-in', 'Beim QR-Check-in stehen die Namen in drei Gruppen zum Auf- und Zuklappen: „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Im Zusage-Link selbst wählen Volontäre ihren Namen aus einer Auswahlliste, sortiert nach Vorname.'],
+      ['Anwesenheitsliste (PDF)', 'In der Liste stehen alle, die da waren: zuerst der Kursleiter (steht auch oben im Kopf), dann das Team der Übung, dann die Volontäre mit Unterschrift. So sieht auch die Dienstplanung sofort, wer teilgenommen hat.'],
       ['Manuell eintragen', 'Person antippen = anwesend, danach unterschreibt sie mit dem Finger auf deinem Handy. Das Uhr-Symbol setzt eine abweichende Zeit.'],
       ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. „PDF teilen“ erstellt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
       ['Wieder öffnen', 'Bei einer abgeschlossenen Übung öffnet „Wieder öffnen“ sie erneut, um Anwesenheit nachzutragen. Danach wieder abschließen und neu versenden. „Versand-Vermerk zurücknehmen“ macht ein versehentliches „Ja, versendet“ rückgängig.'],
@@ -2382,10 +2434,10 @@
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
     aktuell: [['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
-    volontaere: [['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
+    volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
     person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
-    abend: [['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
+    abend: [['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
       ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
       ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
@@ -2754,10 +2806,20 @@
       if (P.schritt === 'name') {
         let liste = d.personen.slice();
         if (P.vorschlag) liste.sort((x, y) => (y.id === P.vorschlag) - (x.id === P.vorschlag));
-        h += '<div class="klein">Schritt 1 von 2</div>' + abendKarte + '<div class="abschnitt">Wer bist du?</div>' + liste.map((x) =>
-          '<button class="anw ' + (x.status ? '' : '') + '" data-act="pub-wahl" data-id="' + esc(x.id) + '" ' + (x.status ? 'disabled style="opacity:.55"' : '') + '><span class="wachsen"><span class="fett" style="display:block">' + esc(x.label) + '</span>' +
-          (x.status ? '<span class="klein">schon eingecheckt</span>' : x.id === P.vorschlag ? '<span class="klein">zuletzt auf diesem Handy</span>' : '') + '</span><span aria-hidden="true" style="font-size:1.4rem;color:#999">›</span></button>').join('') +
-          '<div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
+        const zeile = (x) => '<button class="anw" data-act="pub-wahl" data-id="' + esc(x.id) + '" ' + (x.status ? 'disabled style="opacity:.55"' : '') + '><span class="wachsen"><span class="fett" style="display:block">' + esc(x.label) + '</span>' +
+          (x.status ? '<span class="klein">schon eingecheckt</span>' : x.id === P.vorschlag ? '<span class="klein">zuletzt auf diesem Handy</span>' : '') + '</span><span aria-hidden="true" style="font-size:1.4rem;color:#999">›</span></button>';
+        h += '<div class="klein">Schritt 1 von 2</div>' + abendKarte + '<div class="abschnitt">Wer bist du?</div>';
+        // Wer zuletzt auf diesem Handy eingecheckt hat, steht als Abkürzung ganz oben
+        const abk = P.vorschlag && liste[0] && liste[0].id === P.vorschlag && !liste[0].status ? P.vorschlag : '';
+        if (abk) h += zeile(liste[0]);
+        // Seit 0.15.0: gruppiert nach der Antwort im Zusage-Link, einklappbar wie bei den Dokumenten (Zustand je Handy gemerkt)
+        [['ja', 'Zugesagt', true], ['', 'Keine Antwort', true], ['nein', 'Abgesagt', false]].forEach((g) => {
+          const l = liste.filter((x) => String(x.zusage || '') === g[0] && x.id !== abk).sort((u, v) => String(u.label).localeCompare(String(v.label), 'de'));
+          if (!l.length) return;
+          const k = 'volo.pub.auf.' + (g[0] || 'keine');
+          h += '<details class="anl doku-gruppe pub-gruppe" data-merk="' + k + '"' + (lade(k, g[2]) ? ' open' : '') + '><summary>' + esc(g[1]) + '<span class="klein doku-zahl">' + l.length + '</span></summary><div class="pub-liste">' + l.map(zeile).join('') + '</div></details>';
+        });
+        h += '<div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
       } else if (P.schritt === 'unterschrift') {
         const x = pubPerson(P.personId);
         h += '<div class="klein">Schritt 2 von 2</div><div class="gross">Hallo ' + esc(x ? x.label : '') + '</div>' +
@@ -2788,7 +2850,9 @@
       h += '<div class="abschnitt">1. Wer bist du?</div>';
       if (x) h += '<div class="anw an"><span class="kreis an">✓</span><span class="wachsen fett">' + esc(x.label) + '</span><button class="knopf klein-k" data-act="pub-person-weg">ändern</button></div>' +
         '<label class="feld">Zur Sicherheit: letzte 3 Ziffern deiner Handynummer<input id="pub-ziffern" inputmode="numeric" autocomplete="off" value="' + esc(P.ziffern) + '" style="font-size:1.4rem;letter-spacing:.4em;max-width:8rem"></label>';
-      else h += '<div class="auswahl">' + d.personen.map((y) => '<button class="chip" data-act="pub-person" data-id="' + esc(y.id) + '">' + esc(y.label) + '</button>').join('') + '</div><div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
+      else h += '<label class="wahl pub-name"><span class="sr">Deinen Namen wählen</span><select data-wahl="pub-name" aria-label="Deinen Namen wählen"><option value="">Bitte deinen Namen wählen …</option>' +
+        d.personen.slice().sort((u, v) => String(u.label).localeCompare(String(v.label), 'de')).map((y) => '<option value="' + esc(y.id) + '">' + esc(y.label) + '</option>').join('') +
+        '</select></label><div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
       h += '<div class="abschnitt">2. Kommst du?</div>';
     }
     h += '<div class="knopfreihe"><button class="knopf ' + (P.antwort === 'ja' ? 'gruen an-voll' : '') + '" style="min-height:3.5rem" data-act="pub-antwort" data-a="ja" aria-pressed="' + (P.antwort === 'ja') + '">✓ Ich komme</button>' +
@@ -3486,6 +3550,7 @@ $app.addEventListener('submit', (e) => {
   const WAHL = {
     'akt-bereich': (v) => { const E = aktEinstellung(); E.bereich = v; speichere('volo.akt', E); S.aktAlle = false; },
     'akt-sort': (v) => { const E = aktEinstellung(); E.sort = v; speichere('volo.akt', E); },
+    'pub-name': (v) => { S.pub.personId = v; S.pub.ziffern = ''; setTimeout(() => { const f = document.getElementById('pub-ziffern'); if (f) f.focus(); }, 0); },
     'v-sort': (v) => { S.vSort = v; speichere('volo.vsort', v); },
     'v-status': (v) => { S.filter.ausb = v === 'ausb'; S.filter.int = v === 'int'; },
     'v-offen': (v) => { S.filter.offen = v === 'offen'; },
