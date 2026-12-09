@@ -4,9 +4,13 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.15.1';
+  const APP_VERSION = '0.16.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.16.0', datum: '2026-12-09', punkte: [
+      'PIN ändern: Unter Mehr → Mein Gerät → „PIN ändern“ gibst du die aktuelle PIN ein und legst eine neue fest. Die neue PIN gilt nur auf diesem Handy.',
+      'Aufgaben: „Für wen?“ ist jetzt eine Auswahlliste – du oben, darunter alle anderen nach Namen sortiert.',
+    ] },
     { v: '0.15.1', datum: '2026-12-07', punkte: [
       'Übung: Die Namen unter „Antippen, wer da ist“ stehen in Gruppen zum Auf- und Zuklappen: „Zugesagt“, „Keine Antwort“ und „Abgesagt“ – rechts die Anzahl.',
       'Volontäre nach Kurs-Terminen: Jeder Termin lässt sich auf- und zuklappen, rechts steht die Anzahl der Personen. Datum, Anmeldeschluss und „x von y angemeldet“ bleiben im Kopf sichtbar.',
@@ -483,6 +487,16 @@
     (behalten || []).forEach((id) => { const n = S.idx.nutzer[id]; if (n && liste.indexOf(n) < 0) liste.push(n); });
     return liste;
   }
+  // „Für wen?“ bei Aufgaben (seit 0.16.0 Auswahlliste): ich zuerst, dann alle anderen nach Name; wer schon eingetragen ist, bleibt mit Zusatz
+  function fuerWenOptionen(an) {
+    const ich = S.auth.ich.ID;
+    const liste = auswahlNutzer([an]);
+    const mich = liste.filter((n) => n.ID === ich).map((n) => [n.ID, n.Name + ' (ich)']);
+    if (!mich.length) mich.push([ich, (S.auth.ich.Name || 'Ich') + ' (ich)']);
+    const andere = liste.filter((n) => n.ID !== ich).sort((a, b) => String(a.Name).localeCompare(String(b.Name), 'de')).map((n) => [n.ID, n.Name + nutzerZusatz(n)]);
+    if (an && an !== ich && !S.idx.nutzer[an]) andere.push([an, an + ' (nicht mehr vorhanden)']);
+    return mich.concat(andere);
+  }
   function verlorene(behalten) { return (behalten || []).filter((id) => !S.idx.nutzer[id]); }
   function aktiveNutzer() { return D().Nutzer.filter((n) => n.Aktiv !== 'nein' && n.Aktiv !== 'geloescht' && NUR_LESEN.indexOf(n.Rolle) < 0); }
   function einstellung(k, std) { const e = D().Einstellungen.find((x) => x.Schluessel === k); return e && e.Wert !== '' ? String(e.Wert) : std; }
@@ -784,6 +798,7 @@
     if (S.pub) { $app.innerHTML = seiteOeffentlich(); nachRender(); return; }
     if (!S.auth) { $app.innerHTML = S.einladung ? seiteEinladung() : seiteOhneEinladung(); return; }
     if (!S.entsperrt) { $app.innerHTML = seitePin(); return; }
+    if (S.pinAendern) { $app.innerHTML = seitePinAendern(); return; }
     if (!S.daten) aufbauen();
     const r = route();
     let html;
@@ -855,6 +870,28 @@
     return '<div class="anmelden">' + logo() + '<h1>Hallo ' + esc(S.auth.ich.Name) + '</h1><p>PIN eingeben</p>' + pinFeld() +
       (S.pinFehler >= 3 ? '<button class="knopf" style="flex:none" data-act="abmelden">PIN vergessen? Gerät abmelden</button>' : '') + '</div>';
   }
+  // PIN ändern (seit 0.16.0): aktuelle PIN → neue PIN → wiederholen. Gilt nur auf diesem Handy, die Schnittstelle ist nicht beteiligt.
+  function seitePinAendern() {
+    const P = S.pinAendern;
+    const text = { alt: 'Aktuelle PIN eingeben', neu: 'Neue PIN festlegen', wdh: 'Neue PIN zur Bestätigung noch einmal eingeben' }[P.schritt];
+    return '<div class="anmelden">' + logo() + '<h1>PIN ändern</h1><p>' + text + '</p>' + pinFeld() +
+      (P.schritt === 'alt' && P.fehler >= 3 ? '<p class="klein" style="margin:0">PIN vergessen? Unter „Mein Gerät“ → „Dieses Gerät abmelden“ und beim Admin eine neue Einladung holen.</p>' : '') +
+      '<button class="knopf" style="flex:none" data-act="pin-aendern-ende">Abbrechen</button></div>';
+  }
+  async function pinAendernSchritt(pin) {
+    const P = S.pinAendern;
+    if (P.schritt === 'alt') {
+      if ((await sha256('volo:' + pin)) !== lade(LS.pin, '')) { P.fehler++; toast('Falsche PIN'); render(); pinFalsch(); return; }
+      P.schritt = 'neu'; render(); return;
+    }
+    if (P.schritt === 'neu') {
+      if ((await sha256('volo:' + pin)) === lade(LS.pin, '')) { toast('Bitte eine andere PIN als bisher wählen.'); render(); pinFalsch(); return; }
+      P.neu = pin; P.schritt = 'wdh'; render(); return;
+    }
+    if (pin !== P.neu) { P.neu = ''; P.schritt = 'neu'; toast('Die PINs stimmen nicht überein. Bitte neu festlegen.'); render(); pinFalsch(); return; }
+    speichere(LS.pin, await sha256('volo:' + pin));
+    S.pinAendern = null; render(); toast('PIN geändert.');
+  }
   function pinFeld() {
     let punkte = '';
     for (let i = 0; i < 4; i++) punkte += '<i class="' + (i < S.pinEingabe.length ? 'voll' : '') + '"></i>';
@@ -883,6 +920,7 @@
     if (S.pinEingabe.length < 4) return;
     await new Promise((r) => setTimeout(r, 160));
     const pin = S.pinEingabe; S.pinEingabe = '';
+    if (S.auth && S.entsperrt && S.pinAendern) return pinAendernSchritt(pin);
     if (!S.auth) {
       if (!S.pinErst) { S.pinErst = pin; render(); return; }
       if (S.pinErst !== pin) { S.pinErst = ''; toast('Die PINs stimmen nicht überein. Bitte neu festlegen.'); render(); pinFalsch(); return; }
@@ -1586,7 +1624,7 @@
     return h + '</main><button class="fab" data-act="nutzer-neu">' + ICON.plus + 'Nutzer</button>' + leiste('mehr');
   }
   const MEHR_BEREICHE = [
-    ['geraet', 'Mein Gerät', 'Benachrichtigungen, Schrift, Abgleich, Abmelden', () => true],
+    ['geraet', 'Mein Gerät', 'Benachrichtigungen, Schrift, Abgleich, PIN ändern, Abmelden', () => true],
     ['dokumente', 'Dokumente', 'Vorlagen, Erstgespräch, Allgemein', () => true, '#/dokumente'],
     ['uebungen', 'Übungen', 'Standardzeiten, Hinweis „nicht versendet“', () => kannSchreiben()],
     ['erinnern', 'Erinnerungen', 'Benachrichtigungen: wann und wer woran', () => PUSH_ROLLEN.indexOf(S.auth.ich.Rolle) >= 0],
@@ -1622,7 +1660,7 @@
         '<div class="klein">' + S.queue.length + ' Änderung' + (S.queue.length === 1 ? '' : 'en') + ' warten' + (S.syncFehler ? ' · Fehler: ' + esc(S.syncFehler) : '') + '</div>' +
         '<button class="knopf" data-act="abgleich">Jetzt abgleichen</button>' +
         (S.fehlerOps.length ? '<div class="hinweis-box" style="background:#FCE4E4;color:#7A1018">' + S.fehlerOps.length + ' Änderung(en) wurden abgelehnt, zuletzt: ' + esc(S.fehlerOps[S.fehlerOps.length - 1].fehler) + ' <button class="knopf klein-k" data-act="fehler-leeren">Ausblenden</button></div>' : '') + '</div>';
-      h += '<div class="abschnitt">Gerät</div>' + menue(['<button data-act="einfuehrung">Kurze Einführung<span class="pfeil">›</span></button>', '<button data-act="abmelden" style="color:#A3141E">Dieses Gerät abmelden</button>']);
+      h += '<div class="abschnitt">Gerät</div>' + menue(['<button data-act="einfuehrung">Kurze Einführung<span class="pfeil">›</span></button>', '<button data-act="pin-aendern">PIN ändern<span class="pfeil">›</span></button>', '<button data-act="abmelden" style="color:#A3141E">Dieses Gerät abmelden</button>']);
     } else if (teil === 'uebungen') {
       h += '<div class="klein">Gilt für alle. Ändern dürfen Admin und Übungsleiter, braucht Internet.</div>' +
         '<form data-form="einst-uebungen" class="karte" style="gap:0.75rem"><div class="fett">Standardzeit neuer Übungen</div><div class="felder2">' + feld('von', 'Uebungsabend_Von', einstellung('Uebungsabend_Von', '18:00'), 'time', 'required') + feld('bis', 'Uebungsabend_Bis', einstellung('Uebungsabend_Bis', '20:00'), 'time', 'required') + '</div>' +
@@ -2096,7 +2134,7 @@
       ['Übermitteln', 'Pro Person „PDF“ → über Outlook senden → „versendet“ bestätigen. „Gemeinsam als ein PDF versenden“ fasst mehrere Personen zusammen. Der Haken markiert ohne PDF. Jeder kann für jeden übermitteln.'],
       ['Statistik', '„Statistik ansehen“: Kennzahlen mit Vorjahresvergleich, Stunden pro Monat, Verlauf, Anteil je Person, Jahresvergleich und häufigste Tätigkeiten. Antippen zeigt genaue Werte.']]],
     ['Aufgaben', [
-      ['Verteilen', '„+ Aufgabe“: was, für wen, bis wann, optional zu welcher Übung. Jeder kann jedem eine Aufgabe geben.'],
+      ['Verteilen', '„+ Aufgabe“: was, für wen (Auswahlliste, du stehst ganz oben), bis wann, optional zu welcher Übung. Jeder kann jedem eine Aufgabe geben.'],
       ['Excel-Datei', 'Unten in der Statistik: „Stunden als Excel-Datei (CSV)“ – alle Einträge des gewählten Jahres (und der gewählten Person) mit Datum, Art und Stunden.'],
       ['Übersicht', 'Oben die Zähler „für mich · vergeben · alle offen · erledigt“. Text antippen = bearbeiten, Kästchen = erledigt (mit „Rückgängig“). Neue Aufgaben werden beim Start und per Benachrichtigung gemeldet.']]],
     ['Mehr', [
@@ -2112,10 +2150,12 @@
       ['Dokumente', 'Mehr → Dokumente: drei einklappbare Gruppen – Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Zeile antippen zeigt das PDF direkt in der App (mit + und − zoomen), der Pfeil rechts sendet es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys. Welche Gruppen offen sind, merkt sich das Handy.'],
       ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
       ['Einführung', '„Kurze Einführung“ zeigt nochmal, was deine Rolle in der App tun kann.'],
-      ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.']]],
+      ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.'],
+      ['PIN ändern', 'Mehr → Mein Gerät → „PIN ändern“: aktuelle PIN eingeben, neue PIN festlegen und zur Bestätigung noch einmal eingeben. Die neue PIN gilt nur auf diesem Handy; auf anderen Geräten bleibt deren PIN.']]],
     ['Häufige Fragen', [
       ['Die App zeigt eine alte Version', 'App ganz schließen (aus der Übersicht wischen) und neu öffnen. Die Version steht unter Mehr → Hilfe → Versionen.'],
       ['Oben steht „Fehler beim Abgleich“ oder lange „offline“', 'Internet prüfen und den Punkt oben antippen. Bleibt es so, dem Admin Bescheid geben – deine Einträge bleiben am Handy gespeichert.'],
+      ['PIN ändern', 'Mehr → Mein Gerät → „PIN ändern“. Dafür brauchst du die aktuelle PIN.'],
       ['PIN vergessen', 'Nach drei Fehlversuchen „Gerät abmelden“ wählen und beim Admin eine neue Einladung holen.'],
       ['Handy verloren', 'Admin sperrt die Person unter Nutzerkonten. Danach neu einladen.'],
       ['Eine Änderung war falsch', 'Status und Felder direkt korrigieren, Abhaken nochmal antippen, oder im Verlauf „Zurücksetzen“.']]],
@@ -2355,7 +2395,7 @@
         const kommend = d.Uebungsabende.filter((a) => a.Datum >= heute() || (au && a.ID === au.Abend_ID)).sort((a, b) => a.Datum.localeCompare(b.Datum));
         const an = au ? au.An_Nutzer : S.auth.ich.ID;
         return fenster(au ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', '<form data-form="aufgabe" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Was ist zu tun?', 'Titel', au ? au.Titel : '', 'text', 'required') +
-          '<div class="feld">Für wen?<div class="auswahl">' + auswahlNutzer([an]).map((n) => '<label class="chip"><input type="radio" name="An_Nutzer" value="' + n.ID + '" ' + (n.ID === an ? 'checked' : '') + ' style="accent-color:#C8001A">' + esc(n.Name + (n.ID === S.auth.ich.ID ? ' (ich)' : nutzerZusatz(n))) + '</label>').join('') + (an && !S.idx.nutzer[an] ? '<label class="chip"><input type="radio" name="An_Nutzer" value="' + esc(an) + '" checked style="accent-color:#C8001A">' + esc(an) + ' (nicht mehr vorhanden)</label>' : '') + '</div></div>' +
+          auswahlFeld('Für wen?', 'An_Nutzer', fuerWenOptionen(an), an) +
           feld('Bis wann? (optional)', 'Faellig_am', au ? au.Faellig_am : (kommend[0] ? kommend[0].Datum : ''), 'date') +
           auswahlFeld('Gehört zu (optional)', 'Abend_ID', [['', '–']].concat(kommend.map((a) => [a.ID, 'Übung ' + wochentag(a.Datum) + ' ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : '')])), au ? au.Abend_ID : '') +
           '<label class="feld">Notiz (optional)<textarea name="Beschreibung">' + esc(au ? au.Beschreibung : '') + '</textarea></label>' +
@@ -2468,7 +2508,7 @@
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
     nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.'], ['Löschen', '„Nutzer löschen“ entfernt das Konto ganz. Hat die Person schon Stunden oder Aufgaben, bleibt ihr Name in Nachweisen und Statistik erhalten; zur Auswahl steht sie nirgends mehr.']],
     dokumente: [['Dokumente', 'Drei Gruppen: Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Tippe auf eine Gruppe, um sie auf- oder zuzuklappen – das Handy merkt sich das. Die Zahl zeigt, wie viele Dokumente drin sind.'], ['Ansehen und senden', 'Zeile antippen zeigt das PDF in der App. Der Pfeil rechts gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin legt die PDF in Google Drive unter „Dokumente“ in den passenden Unterordner (Vorlagen, Erstgespräch, Allgemein) – die App zeigt dann automatisch den neuen Stand. Nur PDFs werden angezeigt.']],
-    mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
+    mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['PIN ändern', 'Aktuelle PIN eingeben, dann die neue zweimal. Gilt nur auf diesem Handy.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
   // Welches Kapitel der App-Anleitung gehört zu welchem Bereich
   const HILFE_KAPITEL = { bericht: 'Mehr', allgemein: 'Erste Schritte', aktuell: 'Aktuell', volontaere: 'Volontäre', person: 'Volontäre', historie: 'Volontäre', abend: 'Übung', anwesenheit: 'Übung',
@@ -3030,6 +3070,8 @@
     warteschlange: () => { S.modal = { typ: 'warteschlange' }; render(); if (S.online && S.queue.length) abgleich(); },
     'abgleich-zu': () => { S.modal = null; if (!navigator.onLine) toast('Kein Internet. Änderungen bleiben am Handy gespeichert.'); abgleich(); render(); },
     einfuehrung: () => { S.modal = { typ: 'einfuehrung' }; render(); },
+    'pin-aendern': () => { S.pinEingabe = ''; S.pinAendern = { schritt: 'alt', neu: '', fehler: 0 }; window.scrollTo(0, 0); render(); },
+    'pin-aendern-ende': () => { S.pinEingabe = ''; S.pinAendern = null; render(); },
     'stat-csv': () => {
       const d = statDaten(), jahr = S.statJahr, wer = S.statPerson || '';
       const z = d.reihen.filter((r) => r.j === jahr && (!wer || r.nid === wer)).sort((a, b) => String(a.d).localeCompare(String(b.d)) || nutzerName(a.nid).localeCompare(nutzerName(b.nid)))
@@ -3600,7 +3642,7 @@ $app.addEventListener('submit', (e) => {
   let versteckt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { versteckt = Date.now(); return; }
-    if (S.auth && S.entsperrt && versteckt && Date.now() - versteckt > 10 * 60 * 1000) { S.entsperrt = false; sessionStorage.removeItem('volo.offen'); render(); return; }
+    if (S.auth && S.entsperrt && versteckt && Date.now() - versteckt > 10 * 60 * 1000) { S.entsperrt = false; S.pinAendern = null; S.pinEingabe = ''; sessionStorage.removeItem('volo.offen'); render(); return; }
     if (S.auth && S.entsperrt) abgleich();
   });
 
