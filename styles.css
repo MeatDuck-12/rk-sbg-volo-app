@@ -454,3 +454,18 @@ details.abend-gruppe .pub-liste, details.pub-gruppe .pub-liste { padding: 0 0.4r
 details.abend-gruppe .anw { flex-wrap: wrap; padding: 0.5rem 0.6rem; }
 details.abend-gruppe .anw > .wachsen { min-width: 9rem; }
 details.abend-gruppe .anw > .knopf, details.abend-gruppe .anw > .klein { margin-left: auto; }
+
+/* 0.17.0 Übung morgen angepinnt · Vergangen einklappbar · Zuteilen nach Anmeldeschluss */
+.morgen-karte { border: 2px solid #D99A00; }
+.morgen-karte.erinnert { border-color: var(--gruen); background: var(--gruen-hell); }
+.datum-box.morgen { background: var(--gelb-hell); color: var(--gelb); border-radius: 0.6rem; padding: 0.3rem 0; width: 4rem; }
+.datum-box.morgen span { color: var(--gelb); font-size: 0.7rem; }
+.datum-box.morgen b { font-size: 0.95rem; }
+.morgen-karte.erinnert .datum-box.morgen, .morgen-karte.erinnert .datum-box.morgen span { background: var(--weiss); color: var(--gruen); }
+.aufklapp-liste { display: flex; flex-direction: column; gap: 0.625rem; margin-top: 0.5rem; }
+details.aufklapp > summary.abschnitt { min-height: 2.75rem; }
+.zut-spaet { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem; }
+.zut-spaet[hidden], #zut-datum[hidden] { display: none !important; }
+.wahl-karte { flex-direction: row; align-items: flex-start; gap: 0.6rem; cursor: pointer; border: 2px solid var(--weiss); }
+.wahl-karte:has(input:checked) { border-color: var(--rot); }
+.pill.pill-umbruch { white-space: normal; text-align: left; justify-content: flex-start; max-width: 100%; height: auto; padding-top: 0.15rem; padding-bottom: 0.15rem; }

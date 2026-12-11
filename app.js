@@ -4,9 +4,17 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.16.0';
+  const APP_VERSION = '0.17.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.17.0', datum: '2026-12-11', punkte: [
+      'Aktuell: Am Tag vor einer Übung steht sie oben angepinnt mit „Erinnerung schicken“. Nach dem Verschicken wird die Karte grün mit „Erinnerung verschickt“, wer und wann – so schickt niemand doppelt.',
+      'Übungen: Eine abgeschlossene Übung lässt sich auch am selben Tag wieder öffnen (Karte antippen → „Ansehen“). „Vergangen“ lässt sich auf- und zuklappen, mit Jahresfilter und „Weitere anzeigen“.',
+      'QR-Check-in: Volontäre bestätigen mit den letzten 3 Ziffern ihrer Handynummer – wie beim Zusage-Link. Das eigene Handy kann sich Name und Ziffern merken.',
+      'Termin nach dem Anmeldeschluss: Die App fragt, ob die Person sich rechtzeitig angemeldet hat (nur nachgetragen, mit Datum) oder ob es eine Nachmeldung ist. Anmeldedatum und Nachmeldung lassen sich unter „Zuteilung bearbeiten“ ändern.',
+      'Übung abschließen: Die App fragt, wer vom Team wirklich da war. Nur diese stehen auf der Anwesenheitsliste und bekommen die Stunden.',
+      'Stunden: Das Monats-PDF enthält nur noch die Zusatz-Tätigkeiten. Übungen sind über die Anwesenheitsliste gebucht und stehen in der App nur zur Info, mit Hinweis, wenn eine Liste noch nicht versendet ist.',
+    ] },
     { v: '0.16.0', datum: '2026-12-09', punkte: [
       'PIN ändern: Unter Mehr → Mein Gerät → „PIN ändern“ gibst du die aktuelle PIN ein und legst eine neue fest. Die neue PIN gilt nur auf diesem Handy.',
       'Aufgaben: „Für wen?“ ist jetzt eine Auswahlliste – du oben, darunter alle anderen nach Namen sortiert.',
@@ -791,6 +799,7 @@
       eintrag('abend', ICON.kalender, 'Übung') + eintrag('stunden', ICON.uhr, 'Stunden') + eintrag('aufgaben', ICON.haken, 'Aufgaben', na || '') + eintrag('mehr', ICON.mehr, 'Mehr') + '</nav>';
   }
   function info(text) { return '<button class="info" data-act="hint" data-text="' + esc(text) + '" aria-label="Hinweis">i</button>'; }
+  function pillUmbruch(st, text) { return pill(st, text).replace('class="pill ', 'class="pill pill-umbruch '); }
   function pill(st, text) { return '<span class="pill s-' + st + '"><span aria-hidden="true">' + SYM[st] + '</span>' + esc(text) + '</span>'; }
 
   function render() {
@@ -988,6 +997,8 @@
     const tag = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()];
     let h = kopf('Aktuell', tag, { hilfe: 'aktuell' }) + '<main class="inhalt">';
     D().Uebungsabende.filter((a) => a.Datum === heute() && !a.Abgeschlossen_am).forEach((a) => { h += heuteKarte(a); });
+    const morgen = addTage(heute(), 1);
+    D().Uebungsabende.filter((a) => a.Datum === morgen && !a.Abgeschlossen_am).forEach((a) => { h += morgenKarte(a); });
     // Zähler = Filter
     h += '<div class="zaehler" role="group" aria-label="Nach Dringlichkeit filtern">' + [['ueber', 'überfällig', 'miss'], ['woche', 'diese Woche', 'due'], ['spaeter', 'später', 'open']].map((k) =>
       '<button class="z-' + k[2] + (E.zeit === k[0] ? ' an' : '') + '" aria-pressed="' + (E.zeit === k[0]) + '" data-act="akt-zeit" data-z="' + k[0] + '"><b>' + zahlen[k[0]] + '</b> ' + k[1] + '</button>').join('') + '</div>';
@@ -1293,11 +1304,30 @@
       '<button role="radio" aria-checked="' + (akt === o) + '" class="s-' + o.replace(' ', '-') + (akt === o ? ' an' : '') + '" data-act="zut-status" data-zid="' + z.ID + '" data-s="' + o + '">' + STATUS_TEXT[o] + '</button>').join('') + '</div>' +
       (vorbei && (akt === 'offen' || akt === 'angemeldet') ? '<div class="klein t-due" style="font-weight:600">Termin vorbei: bitte Ergebnis setzen</div>' : '');
   }
+  // Seit 0.17.0: nach dem Anmeldeschluss fragen, ob die Person rechtzeitig angemeldet war (nur nachgetragen) oder nachgemeldet wird
+  function spaetWahl(schluss, versteckt) {
+    const r = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none;margin-top:0.1rem"';
+    return '<div id="zut-spaet" class="zut-spaet"' + (versteckt ? ' hidden' : '') + '><div class="fett">Anmeldeschluss ist vorbei. Was trifft zu?</div>' +
+      '<label class="karte wahl-karte"><input type="radio" name="spaet" value="rechtzeitig" checked ' + r + '><span class="wachsen"><span class="fett" style="display:block">Hat sich rechtzeitig angemeldet</span><span class="klein">Ich trage nur nach</span></span></label>' +
+      '<label class="feld" id="zut-datum">Angemeldet am<input type="date" name="angemeldet_am" value="' + esc(schluss || heute()) + '" max="' + heute() + '"></label>' +
+      '<label class="karte wahl-karte"><input type="radio" name="spaet" value="nachmeldung" ' + r + '><span class="wachsen"><span class="fett" style="display:block">Nachmeldung (Ausnahme)</span><span class="klein">Meldet sich erst jetzt an</span></span></label></div>';
+  }
+  function spaetLesen(f) {
+    const wie = f.get('spaet');
+    if (!wie) { toast('Bitte wählen: rechtzeitig angemeldet oder Nachmeldung.'); return null; }
+    const am = String(f.get('angemeldet_am') || '');
+    if (wie === 'rechtzeitig' && (!/^\d{4}-\d{2}-\d{2}$/.test(am) || am > heute())) { toast('Bitte das Anmeldedatum eintragen (nicht in der Zukunft).'); return null; }
+    return wie === 'rechtzeitig' ? { Nachmeldung: 'nein', Angemeldet_am: am } : { Nachmeldung: 'ja' };
+  }
   function zutSetzen(zid, s) {
     const z = D().Zuteilungen.find((x) => x.ID === zid);
     if (!z) return;
     const alt = { ID: z.ID, Angemeldet_am: z.Angemeldet_am || '', Ergebnis: z.Ergebnis || 'offen' };
     const neu = { ID: z.ID };
+    if (s === 'angemeldet' && !z.Angemeldet_am) {
+      const t0 = termin(z.Termin_ID);
+      if (t0 && t0.Anmeldeschluss && t0.Anmeldeschluss < heute()) { S.modal = { typ: 'angemeldet-wann', zid: zid }; render(); return; }
+    }
     if (s === 'offen') { neu.Angemeldet_am = ''; neu.Ergebnis = 'offen'; }
     else if (s === 'angemeldet') { neu.Angemeldet_am = z.Angemeldet_am || heute(); neu.Ergebnis = 'offen'; }
     else neu.Ergebnis = s;
@@ -1394,9 +1424,29 @@
   function heuteKarte(a) {
     const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
     const zs = zusageZahlen(a.ID);
-    return '<div class="karte heute-karte"><div class="zeile"><div class="datum-box rot"><span>HEUTE</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
-      '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (n ? n + ' anwesend' : zs.ja + ' zugesagt') + '</div></div>' + (a.Abgeschlossen_am ? pill('ok', 'abgeschlossen') : '') + '</div>' +
-      (a.Abgeschlossen_am ? '' : '<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben('uebung') ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
+    const kopfZeile = '<div class="zeile"><div class="datum-box rot"><span>HEUTE</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
+      '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (n ? n + ' anwesend' : zs.ja + ' zugesagt') + '</div></div>' + (a.Abgeschlossen_am ? pill('ok', 'abgeschlossen') : '') + '</div>';
+    // Seit 0.17.0: nach dem Abschließen bleibt die Übung antippbar (Anwesenheit ansehen, PDF, „Wieder öffnen“)
+    if (a.Abgeschlossen_am) return '<a class="karte heute-karte" href="#/abend/' + a.ID + '" style="text-decoration:none;color:inherit">' + kopfZeile + '<span class="knopf klein-k" style="align-self:flex-start">Ansehen</span></a>';
+    return '<div class="karte heute-karte">' + kopfZeile +
+      ('<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben('uebung') ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
+  }
+  // Seit 0.17.0: Übung morgen oben angepinnt, bis Mitternacht. Nach dem Verschicken grün mit Vermerk.
+  function erinnertAm(a) { const e = String(a.Erinnert_am || ''); return e && e.slice(0, 10) >= addTage(a.Datum, -1) ? e : ''; }
+  function morgenKarte(a) {
+    const zs = zusageZahlen(a.ID);
+    const e = erinnertAm(a);
+    const kopfZeile = '<div class="zeile"><div class="datum-box morgen"><span>MORGEN</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
+      '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + zs.ja + ' zugesagt, ' + zs.offen + ' offen</div></div></div>';
+    if (e) return '<div class="karte morgen-karte erinnert">' + kopfZeile + '<div><div class="t-ok fett">✓ Erinnerung verschickt</div><div class="klein">' + esc((a.Erinnert_von ? a.Erinnert_von + ', ' : '') + e.slice(11, 16) + ' Uhr') + '</div></div>' +
+      '<div class="knopfreihe"><a class="knopf klein-k" href="#/abend/' + a.ID + '">Öffnen</a></div></div>';
+    return '<div class="karte morgen-karte">' + kopfZeile + '<div class="knopfreihe">' + (kannSchreiben('uebung') ? '<button class="knopf haupt klein-k" data-act="zusagen" data-id="' + a.ID + '">Erinnerung schicken</button>' : '') +
+      '<a class="knopf klein-k" href="#/abend/' + a.ID + '">Öffnen</a></div></div>';
+  }
+  function erinnertVermerken(id) {
+    const a = S.idx.abend[id];
+    if (!a || !kannSchreiben('uebung') || a.Datum < heute()) return;
+    aendern('Uebungsabende', { ID: id, Erinnert_am: jetztIso(), Erinnert_von: S.auth.ich.Name });
   }
   function seiteAbende() {
     const ab = D().Uebungsabende.slice().sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
@@ -1420,7 +1470,17 @@
     } else if (kannSchreiben('uebung') && ab.length) h += '<div class="klein">Tipp: Eine Übung lange drücken (oder <button class="dezent mini-link" data-act="auswahl-start">Auswählen</button>), um mehrere auf einmal zu löschen.</div>';
     if (heuteListe.length) h += '<div class="abschnitt t-miss">Heute</div>' + heuteListe.map(heuteKarte).join('');
     h += '<div class="abschnitt">Geplant</div>' + (kommend.length ? kommend.map(zeile).join('') : '<div class="leer">Keine weitere Übung geplant.' + (kannSchreiben('uebung') ? ' <button class="knopf klein-k" data-act="abend-neu">Übung anlegen</button>' : '') + '</div>');
-    h += '<div class="abschnitt">Vergangen</div>' + (vergangen.length ? vergangen.slice(0, 30).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>');
+    // Seit 0.17.0: „Vergangen“ zum Auf- und Zuklappen, mit Jahresfilter und „Weitere anzeigen“ (Zustand je Handy gemerkt)
+    const jahre = vergangen.map((a) => String(a.Datum).slice(0, 4)).filter((j, i, l) => j && l.indexOf(j) === i).sort().reverse();
+    let jahr = lade('volo.abend.jahr', '');
+    if (jahr !== 'alle' && jahre.indexOf(jahr) < 0) jahr = jahre[0] || 'alle';
+    const gefiltert = jahr === 'alle' ? vergangen : vergangen.filter((a) => String(a.Datum).slice(0, 4) === jahr);
+    const max = S.abendMehr || 20;
+    h += '<details class="aufklapp" data-merk="volo.abend.vergangen.auf"' + (lade('volo.abend.vergangen.auf', true) ? ' open' : '') + '><summary class="abschnitt">Vergangen · ' + gefiltert.length + '</summary><div class="aufklapp-liste">';
+    if (jahre.length) h += '<div class="wahlzeile">' + wahl('abend-jahr', 'Jahr', jahre.map((j) => [j, j + ' · ' + vergangen.filter((a) => String(a.Datum).slice(0, 4) === j).length + ' Übungen']).concat([['alle', 'Alle Jahre · ' + vergangen.length + ' Übungen']]), jahr) + '</div>';
+    h += gefiltert.length ? gefiltert.slice(0, max).map(zeile).join('') : '<div class="klein">Noch keine Übungen erfasst.</div>';
+    if (gefiltert.length > max) h += '<button class="knopf" data-act="abend-mehr">Weitere anzeigen (noch ' + (gefiltert.length - max) + ')</button>';
+    h += '</div></details>';
     return h + '</main>' + (kannSchreiben('uebung') ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
   }
   function anwesenheitVon(abendId, pid) { return D().Anwesenheiten.find((w) => w.Abend_ID === abendId && w.Person_ID === pid); }
@@ -1495,17 +1555,20 @@
     h += '<div class="monat"><button data-act="monat" data-d="-1" aria-label="Vormonat">‹</button><span class="gross">' + MONATE[+mm - 1] + ' ' + jj + '</span><button data-act="monat" data-d="1" aria-label="Nächster Monat">›</button></div>';
     h += '<div class="wahlzeile">' + wahl('std-person', 'Person', [['', 'Alle Personen']].concat(nutzer.map((n) => [n.ID, n.Name])), S.stdPerson || '') + '</div>';
     // Summen pro Person
-    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Summe aus Zusatz-Tätigkeiten und Übungen, bei denen die Person im Team war. Jeder kann die Stunden jeder Person versenden und als übermittelt markieren.') + '</div><div class="karte" style="gap:0">';
+    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Die große Zahl sind die Zusatz-Tätigkeiten: Die kommen ins PDF und werden gebucht. Übungen, bei denen die Person im Team war, stehen darunter nur zur Info – sie sind über die Anwesenheitsliste der Übung schon gebucht. Jeder kann die Stunden jeder Person versenden und als übermittelt markieren.') + '</div><div class="karte" style="gap:0">';
     const sichtbar = S.stdPerson ? nutzer.filter((n) => n.ID === S.stdPerson) : nutzer;
     sichtbar.forEach((n, i) => {
       const rows = tp.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === m);
       const ueb = uebungenVon(n.ID, m);
       const summeZ = rows.reduce((s, x) => s + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0), summeU = ueb.reduce((s, a) => s + uebungDauer(a), 0);
-      const summe = summeZ + summeU;
       const alle = rows.length && rows.every((x) => x.Uebermittelt_am);
-      h += '<div class="zeile" style="padding:0.6rem 0;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (ueb.length ? ' · ' + ueb.length + ' Übung' + (ueb.length === 1 ? '' : 'en') + ' (' + stundenText(summeU) + ')' : '') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div></div>' +
-        '<span class="gross">' + stundenText(summe) + '</span>' +
-        ((rows.length || ueb.length) && kannSchreiben('stunden') ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
+      // Seit 0.17.0: Übungen nur zur Info (über die Anwesenheitsliste gebucht), nicht im PDF – sonst doppelt gebucht
+      const nichtVersendet = ueb.filter((a) => !a.Exportiert_am);
+      h += '<div class="zeile" style="padding:0.6rem 0;flex-wrap:wrap;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen" style="min-width:9rem"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (rows.length ? ' · zu übermitteln' : '') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div>' +
+        (ueb.length ? '<div class="klein">' + ueb.length + ' Übung' + (ueb.length === 1 ? '' : 'en') + ' (' + stundenText(summeU) + ') · über Anwesenheitsliste gebucht</div>' : '') +
+        (nichtVersendet.length ? '<div style="margin-top:0.2rem">' + pillUmbruch('due', nichtVersendet.length === 1 ? 'Liste ' + kurz(nichtVersendet[0].Datum) + ' nicht versendet' : nichtVersendet.length + ' Listen nicht versendet') + '</div>' : '') + '</div>' +
+        '<span class="gross">' + stundenText(summeZ) + '</span>' +
+        (rows.length && kannSchreiben('stunden') ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
         (rows.length && !alle && kannSchreiben('stunden') ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? (kannSchreiben('stunden') ? '<button class="pill s-ok pill-knopf" data-act="uebermittelt-zurueck" data-id="' + n.ID + '" title="Zurücknehmen">✓ erledigt</button>' : pill('ok', 'erledigt')) : '') + '</div>';
     });
     h += '</div>';
@@ -1515,11 +1578,11 @@
     if (S.stdPerson) uebM = uebM.filter((a) => teamVon(a).indexOf(S.stdPerson) >= 0);
     uebM.sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
     if (uebM.length) {
-      h += '<div class="abschnitt">Übungen · ' + uebM.length + info('Zählt für alle, die bei der Übung im Team eingetragen sind. Ohne Eintrag zählt der Kursleiter. Das Team stellst du beim Bearbeiten der Übung ein.') + '</div>';
+      h += '<div class="abschnitt">Übungen · ' + uebM.length + info('Nur zur Info: Diese Stunden sind über die Anwesenheitsliste der Übung gebucht und stehen nicht im Stunden-PDF. Zählt für alle, die bei der Übung im Team eingetragen sind (ohne Eintrag der Kursleiter). Wer wirklich da war, fragt die App beim Abschließen.') + '</div>';
       uebM.forEach((a) => {
         const team = teamVon(a);
         h += '<a class="liste-eintrag" href="#/abend/' + a.ID + '" style="text-decoration:none;color:inherit"><div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
-          '<div class="wachsen"><div class="fett">Übung' + (a.Thema ? ': ' + esc(a.Thema) : '') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + ' · ' + (team.length ? team.map(nutzerName).join(' & ') : 'kein Team eingetragen')) + '</div></div><span class="gross">' + stundenText(uebungDauer(a)) + '</span></a>';
+          '<div class="wachsen"><div class="fett">Übung' + (a.Thema ? ': ' + esc(a.Thema) : '') + '</div><div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + ' · ' + (team.length ? team.map(nutzerName).join(' & ') : 'kein Team eingetragen')) + '</div>' + (a.Exportiert_am ? '' : '<div style="margin-top:0.2rem">' + pillUmbruch('due', a.Abgeschlossen_am ? 'Liste nicht versendet' : 'nicht abgeschlossen') + '</div>') + '</div><span class="gross">' + stundenText(uebungDauer(a)) + '</span></a>';
       });
     }
     h += '<div class="abschnitt">Zusatz-Tätigkeiten · ' + eintraege.length + '</div>';
@@ -2098,7 +2161,7 @@
       ['Nur ansehen', 'Hospitant und Ortsstellenleitung sehen oben den Hinweis „Nur ansehen“. Ändern ist für diese Rollen nicht möglich.'],
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt den Stand: grün = aktuell, gelb = Änderungen warten, grau = offline. Sobald Netz da ist, wird automatisch abgeglichen. Antippen gleicht sofort ab.']]],
     ['Aktuell', [
-      ['Was ansteht', 'Oben steht die heutige Übung mit „Starten“ und „QR-Code“. Darunter alle Fristen der Volontäre – sortiert nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.'],
+      ['Was ansteht', 'Oben steht die heutige Übung mit „Starten“ und „QR-Code“, am Vortag einer Übung zusätzlich die Karte „Morgen“ mit „Erinnerung schicken“. Nach dem Verschicken wird sie grün („Erinnerung verschickt“, wer und wann) und bleibt bis Mitternacht stehen. Darunter alle Fristen der Volontäre – sortiert nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.'],
       ['Wartende Änderungen', 'Den Punkt oben antippen: Dort steht, wie viele Änderungen noch am Handy warten und wofür. „Jetzt abgleichen“ sendet sofort.'],
       ['Zähler und Filter', '„überfällig · diese Woche · später“ antippen zeigt nur diese Punkte. Mit den Auswahllisten zeigst du nur einen Bereich oder sortierst nach Datum oder Person.'],
       ['Direkt erledigen', 'Jede Karte hat passende Knöpfe: „WhatsApp“ öffnet eine fertige Erinnerung, „Erledigt ✓“ hakt ab, „Angemeldet ✓“ vermerkt die Kursanmeldung, „Termin zuweisen“ wählt aus dem Katalog.'],
@@ -2112,7 +2175,7 @@
       ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen.'],
       ['Telefon', 'Links Flagge und Vorwahl antippen, um das Land zu wählen (Standard Österreich +43). Rechts die Nummer eintippen, z. B. 0664 1234567 – sie wird gleich nach Landesbrauch gruppiert, die führende 0 fällt weg. Gespeichert wird z. B. +43 664 123 45 67. Für andere Länder „Anderes Land“ wählen und mit + eingeben.'],
       ['Doppelt oder Fehleintrag', 'Gibt es den Namen schon, warnt die App. Nochmal „Speichern“ legt trotzdem an. Fehleinträge ohne Termine und Anwesenheit löschst du unter „Bearbeiten“ → „Person löschen“. Sonst „Ausscheiden“ verwenden.'],
-      ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte).'],
+      ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. Ist der Anmeldeschluss schon vorbei, fragt die App beim Zuteilen und bei „Angemeldet“: „Hat sich rechtzeitig angemeldet“ (nur nachgetragen, mit Datum) oder „Nachmeldung (Ausnahme)“. Zeile antippen → Anmeldedatum und Nachmeldung nachträglich ändern. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte).'],
       ['Erinnern', '„Erinnern“ öffnet eine fertige Nachricht. Mehrere Punkte antippen ergibt eine gemeinsame Nachricht. Senden per WhatsApp oder SMS. „Plan schicken“ sendet alle Termine mit Anmeldeschluss.'],
       ['Bearbeiten', 'Telefon, Kurz- und Langnotiz, Dienstnummer, Community-Eintritt und Abwesenheiten (Erinnerungen pausieren). „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie und löschen die Telefonnummer.'],
       ['Historie', 'Unter Volontäre → Historie: Abgeschlossene und Ausgeschiedene nach Jahr, mit Wiederholungen und Kennzahlen.']]],
@@ -2120,17 +2183,17 @@
       ['Anlegen', '„+ Übung“: Datum, Zeit, Thema, Kursleiter. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe. Bearbeiten und löschen über den Stift in der Übung.'],
       ['Team und Kopieren', 'Wer Kursleiter ist, wird im Team automatisch angehakt. „Kopieren für nächste Woche“ in der Übung legt dieselbe Übung (Zeit, Thema, Team) 7 Tage später an.'],
       ['Einladung und Zusagen', '„Einladung“ erstellt einen Text mit Link für die WhatsApp-Community. Volontäre wählen ihren Namen, bestätigen mit den letzten 3 Ziffern ihrer Handynummer und sagen zu oder ab – änderbar bis 30 Minuten nach Beginn. Im selben Fenster siehst du alle Antworten und erinnerst Offene einzeln. Am Vortag erinnert dich „Aktuell“ an die Erinnerung.'],
-      ['QR-Check-in', '„QR-Code“ zeigen oder ausdrucken. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste („Bestätigen“ oder „Alle bestätigen“). Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
+      ['QR-Check-in', '„QR-Code“ zeigen oder ausdrucken. Volontäre scannen ihn, wählen ihren Namen, bestätigen mit den letzten 3 Ziffern ihrer Handynummer und unterschreiben am eigenen Handy. Auf Wunsch merkt sich ihr Handy Name und Ziffern. Ohne hinterlegte Nummer bitte manuell eintragen. Du bestätigst sie danach in der Liste („Bestätigen“ oder „Alle bestätigen“). Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
       ['Gruppen nach Zusage', 'In der Übung stehen die Namen unter „Antippen, wer da ist“ in drei Gruppen zum Auf- und Zuklappen: „Zugesagt“, „Keine Antwort“ und „Abgesagt“, rechts die Anzahl. „Abgesagt“ ist anfangs zu – wer trotzdem kommt, findest du dort.'],
       ['Namen beim Check-in', 'Beim QR-Check-in stehen die Namen in drei Gruppen zum Auf- und Zuklappen: „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Im Zusage-Link selbst wählen Volontäre ihren Namen aus einer Auswahlliste, sortiert nach Vorname.'],
       ['Anwesenheitsliste (PDF)', 'In der Liste stehen alle, die da waren: zuerst der Kursleiter (steht auch oben im Kopf), dann das Team der Übung, dann die Volontäre mit Unterschrift. So sieht auch die Dienstplanung sofort, wer teilgenommen hat.'],
       ['Manuell eintragen', 'Person antippen = anwesend, danach unterschreibt sie mit dem Finger auf deinem Handy. Das Uhr-Symbol setzt eine abweichende Zeit.'],
-      ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. „PDF teilen“ erstellt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
-      ['Wieder öffnen', 'Bei einer abgeschlossenen Übung öffnet „Wieder öffnen“ sie erneut, um Anwesenheit nachzutragen. Danach wieder abschließen und neu versenden. „Versand-Vermerk zurücknehmen“ macht ein versehentliches „Ja, versendet“ rückgängig.'],
+      ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. Steht außer dem Kursleiter noch jemand im Team, fragt die App, wer wirklich da war – nur diese kommen auf die Liste und bekommen die Stunden. „PDF teilen“ erstellt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
+      ['Wieder öffnen', 'Eine abgeschlossene Übung öffnest du über die Karte unter „Heute“ („Ansehen“) oder unter „Vergangen“. „Vergangen“ lässt sich auf- und zuklappen, mit Jahresfilter und „Weitere anzeigen“. Dort öffnet „Wieder öffnen“ sie erneut, um Anwesenheit nachzutragen. Danach wieder abschließen und neu versenden. „Versand-Vermerk zurücknehmen“ macht ein versehentliches „Ja, versendet“ rückgängig.'],
       ['Anwesenheitsverlauf', 'Wer bei den letzten 10 Übungen da war, Quote und Trend. Export als Tabelle.']]],
     ['Stunden', [
       ['Eintragen', '„+ Tätigkeit“: Datum, Von/Bis (Stunden rechnen sich selbst), was gemacht wurde und wer dabei war. Gemeinsame Tätigkeiten zählen für jede beteiligte Person.'],
-      ['Übungen', 'Stunden aus Übungen kommen automatisch dazu: für alle, die beim Bearbeiten der Übung unter „Wer vom Team ist dabei?“ angehakt sind (ohne Angabe der Kursleiter). Sie stehen in der Monatsübersicht, im PDF und in der Statistik.'],
+      ['Übungen', 'Stunden aus Übungen zählen für alle, die im Team der Übung stehen (ohne Angabe der Kursleiter; beim Abschließen fragt die App, wer wirklich da war). Sie sind über die Anwesenheitsliste der Übung gebucht. Deshalb stehen sie in der Monatsübersicht nur zur Info und nicht im Stunden-PDF. In Statistik und Bericht zählen sie mit. „Liste nicht versendet“ heißt: Die Anwesenheitsliste dieser Übung ist noch nicht verschickt, die Stunden sind also noch nirgends gebucht.'],
       ['Übermitteln', 'Pro Person „PDF“ → über Outlook senden → „versendet“ bestätigen. „Gemeinsam als ein PDF versenden“ fasst mehrere Personen zusammen. Der Haken markiert ohne PDF. Jeder kann für jeden übermitteln.'],
       ['Statistik', '„Statistik ansehen“: Kennzahlen mit Vorjahresvergleich, Stunden pro Monat, Verlauf, Anteil je Person, Jahresvergleich und häufigste Tätigkeiten. Antippen zeigt genaue Werte.']]],
     ['Aufgaben', [
@@ -2324,11 +2387,13 @@
         if (art === 'Prüfung' && nb) inhalt += '<div class="hinweis-box">Das wird Antritt ' + (nb + 1) + ' von 3 (WH' + nb + ').</div>';
         if (!ts.length) inhalt += '<div class="leer">Keine passenden Termine im Katalog. <a href="#/termine">Termin anlegen</a></div>';
         const hatVorschlag = art === 'Block 2' && varianteB1 && ts.some((t) => t.Variante === varianteB1);
+        const erster = ts.find((t) => hatVorschlag ? t.Variante === varianteB1 : true);
+        const ersterSpaet = !!(erster && erster.Anmeldeschluss && erster.Anmeldeschluss < heute());
         inhalt += '<form data-form="zuteilen" id="zuteilen-form" style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
           const spaet = t.Anmeldeschluss && t.Anmeldeschluss < heute();
           const vorschlag = art === 'Block 2' && varianteB1 && t.Variante === varianteB1;
-          return '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer"><input type="radio" name="termin" value="' + t.ID + '" ' + ((vorschlag || (!hatVorschlag && i === 0)) ? 'checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + (vorschlag ? ' · Vorschlag' : '') + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Anmeldeschluss ' + lang(t.Anmeldeschluss)) + (spaet ? ' · <b class="t-miss">vorbei, nur als Nachmeldung</b>' : '') + '</div></div></label>';
-        }).join('') + (ts.length ? '<label class="zeile" style="font-weight:600"><input type="checkbox" name="nachmeldung" style="width:1.4rem;height:1.4rem;accent-color:#C8001A"> Ausnahme: Nachmeldung</label><button class="knopf haupt breit" type="submit">Zuteilen</button>' : '') + '</form>';
+          return '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer"><input type="radio" name="termin" value="' + t.ID + '" data-spaet="' + (spaet ? '1' : '') + '" data-schluss="' + esc(t.Anmeldeschluss || '') + '" ' + ((vorschlag || (!hatVorschlag && i === 0)) ? 'checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + (vorschlag ? ' · Vorschlag' : '') + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Anmeldeschluss ' + lang(t.Anmeldeschluss)) + (spaet ? ' · <b class="t-miss">vorbei</b>' : '') + '</div></div></label>';
+        }).join('') + (ts.length ? spaetWahl(erster && erster.Anmeldeschluss, !ersterSpaet) + '<button class="knopf haupt breit" type="submit">Zuteilen</button>' : '') + '</form>';
         return fenster(art + ' zuteilen', inhalt);
       }
       case 'ergebnis': {
@@ -2336,11 +2401,20 @@
         const t = termin(z.Termin_ID);
         const opt = t.Art === 'Prüfung' ? ['bestanden', 'nicht bestanden', 'verpasst'] : ['teilgenommen', 'verpasst'];
         if (m.voll) {
+          const box = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none"';
           return fenster('Zuteilung · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(terminName(t) + ' ' + lang(t.Beginn)) + '</p>' + statusWahl(z, t.Art, true) +
+            (z.Angemeldet_am ? '<label class="feld">Angemeldet am<input type="date" id="zut-ang-datum" data-zid="' + z.ID + '" value="' + esc(String(z.Angemeldet_am).slice(0, 10)) + '" max="' + heute() + '"></label>' : '') +
+            '<label class="karte zeile" style="flex-direction:row;font-weight:600;cursor:pointer"><input type="checkbox" id="zut-nachmeldung" data-zid="' + z.ID + '"' + (z.Nachmeldung === 'ja' ? ' checked' : '') + ' ' + box + '> Nachmeldung (Ausnahme)</label>' +
             '<div class="klein">Jede Änderung steht im Verlauf.</div><button class="dezent loeschen-link" type="button" data-act="zut-entfernen" data-zid="' + z.ID + '">Zuteilung entfernen (falsch eingetragen)</button>');
         }
         return fenster('Ergebnis · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(lang(t.Beginn)) + '</p><div class="knopfreihe" style="flex-direction:column">' +
           opt.map((o) => '<button class="knopf ' + (o === 'bestanden' || o === 'teilgenommen' ? 'gruen' : '') + '" style="min-height:3.25rem" data-act="ergebnis-setzen" data-zid="' + z.ID + '" data-e="' + o + '">' + esc(STATUS_TEXT[o]) + '</button>').join('') + '</div>');
+      }
+      case 'angemeldet-wann': {
+        const z = d.Zuteilungen.find((x) => x.ID === m.zid); if (!z) return '';
+        const t = termin(z.Termin_ID);
+        return fenster('Angemeldet · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(terminName(t) + ' ' + lang(t.Beginn)) + '</p><div class="klein">Anmeldeschluss war am ' + esc(lang(t.Anmeldeschluss)) + '.</div>' +
+          '<form data-form="angemeldet-wann" style="display:flex;flex-direction:column;gap:0.5rem">' + spaetWahl(t.Anmeldeschluss, false) + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'erinnern': {
         const p = person(m.id);
@@ -2450,6 +2524,16 @@
       case 'qr': return fensterQr(m);
       case 'teilen': return fenster(m.titel, '<label class="feld">Text<textarea id="teilen-text" style="min-height:10rem">' + esc(m.text) + '</textarea></label><div class="knopfreihe"><button class="knopf haupt" data-act="teilen-wa">WhatsApp</button><button class="knopf" data-act="teilen-system">Teilen …</button></div>');
       case 'versendet': return fenster('Versendet?', '<p style="margin:0">Wurde „' + esc(m.titel) + '“ versendet? Dann vermerke ich das, damit keine Erinnerung mehr kommt.</p><div class="knopfreihe"><button class="knopf haupt" data-act="versendet-ja">Ja, versendet</button><button class="knopf" data-act="fenster-zu">Noch nicht</button></div>');
+      case 'team-da': {
+        const a = S.idx.abend[m.id]; if (!a) return '';
+        const leit = kursleiterIds(a);
+        const andere = String(a.Team || '').split(',').filter((id) => id && leit.indexOf(id) < 0);
+        const box = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none"';
+        return fenster('Übung abschließen', '<form data-form="team-da" style="display:flex;flex-direction:column;gap:0.75rem"><div class="fett">Wer vom Team war wirklich da?</div><div class="klein">Kommt so auf die Anwesenheitsliste und zählt für die Stunden.</div>' +
+          '<div class="karte" style="gap:0.25rem">' + leit.map((id) => '<label class="zeile" style="min-height:2.75rem"><input type="checkbox" checked disabled ' + box + '><span class="wachsen fett">' + esc(nutzerName(id)) + '</span>' + pill('open', 'Kursleiter') + '</label>').join('') +
+          andere.map((id) => '<label class="zeile" style="min-height:2.75rem;font-weight:600"><input type="checkbox" name="team" value="' + esc(id) + '" checked ' + box + '><span class="wachsen">' + esc(nutzerName(id)) + '</span></label>').join('') + '</div>' +
+          '<button class="knopf haupt breit" type="submit">Abschließen</button></form>');
+      }
       case 'jetzt-pdf': return fenster('Übung abgeschlossen', '<p style="margin:0">Soll die Anwesenheitsliste gleich als PDF verschickt werden?</p><div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + esc(m.id) + '">PDF teilen</button><button class="knopf" data-act="fenster-zu">Später</button></div>');
       case 'abwesenheit': {
         const p = person(m.id);
@@ -2491,17 +2575,17 @@
     allgemein: [['Die Bereiche', 'Unten wechselst du zwischen Aktuell (was ansteht), Volontäre (alle Personen), Übung (Übungen mit Anwesenheit), Stunden (Zusatz-Tätigkeiten), Aufgaben (im Team) und Mehr. Unter Mehr findest du Einstellungen, Auswertungen (Bericht, Historie, Verlauf), Vorlagen, Terminkatalog und Hilfe.'],
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
-    aktuell: [['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
+    aktuell: [['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
-    person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
+    person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
     abend: [['Gruppen nach Zusage', 'Die Namen stehen in „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Antippen öffnet oder schließt eine Gruppe, rechts steht die Anzahl.'], ['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
-      ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
-      ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
+      ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen, bestätigen mit den letzten 3 Handyziffern und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
+      ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen. Dabei fragt die App, wer vom Team wirklich da war.'], ['Vergangen', 'Unter „Vergangen“ stehen alle früheren Übungen: auf- und zuklappbar, mit Jahresfilter und „Weitere anzeigen“. Antippen öffnet die Übung, auch eine abgeschlossene.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
     statistik: [['Statistik', 'Wähle oben Jahr und Person. Die Kennzahlen zeigen Summe, Durchschnitt pro Monat, Anzahl Tätigkeiten und den Anteil gemeinsamer Tätigkeiten, dazu der Vergleich zum Vorjahr im gleichen Zeitraum.'], ['Diagramme', 'Balken und Linien antippen zeigt die genauen Werte. Gemeinsame Tätigkeiten zählen für jede beteiligte Person. Unter „Als Tabelle“ stehen alle Werte pro Monat.']],
     vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.'], ['Eigene Vorlagen', '„+ Vorlage“: zuerst wählen, wofür sie ist (Erinnerung an eine Person oder Nachricht zur Übung). Dann werden die passenden Textbausteine angeboten. Eigene Vorlagen erscheinen beim Erinnern bzw. bei der Einladung in der Auswahl „Vorlage“.']],
-    stunden: [['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
+    stunden: [['Übungen', 'Übungen stehen nur zur Info (grau) und nicht im PDF: Sie sind über die Anwesenheitsliste der Übung schon gebucht. Die große Zahl sind die Zusatz-Tätigkeiten, die übermittelt werden. „Liste nicht versendet“ erinnert daran, die Anwesenheitsliste zu verschicken.'], ['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste der Zusatz-Tätigkeiten einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
     aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Zahl am Symbol unten zeigt deine offenen Aufgaben. Die Zähler oben wechseln zwischen „für mich“, „vergeben“, „alle offen“ und „erledigt“.'], ['Neue Aufgaben', 'Hat dir seit dem letzten Öffnen jemand eine Aufgabe zugewiesen, zeigt die App beim Start kurz, was und von wem.'], ['Bearbeiten', 'Tippe auf den Text einer Aufgabe, um sie zu ändern oder neu zu verteilen. Das Kästchen links hakt sie ab.']],
     historie: [['Historie', 'Alle Abgeschlossenen und Ausgeschiedenen, nach Jahr gefiltert. Der Filter „mit Wiederholung“ zeigt, wer WH1 oder WH2 hatte.']],
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
@@ -2621,6 +2705,8 @@
     let h = '<div class="klein">' + esc(abendText(a) + (a.Thema ? ' · ' + a.Thema : '')) + (m.link ? ' · Antworten bis ' + zeitPlus(a.Von, 30) : '') + '</div>' +
       '<div class="zahlen"><div><b class="t-ok">' + zs.ja + '</b>kommen</div><div><b class="t-miss">' + zs.nein + '</b>abgesagt</div><div><b>' + zs.offen + '</b>offen</div></div>';
     h += '<div class="abschnitt">Nachricht an die Community</div>';
+    const erinnert = erinnertAm(a);
+    if (erinnert) h += '<div class="klein t-ok" style="font-weight:600">✓ Erinnerung verschickt' + esc((a.Erinnert_von ? ' von ' + a.Erinnert_von : '') + ' um ' + erinnert.slice(11, 16) + ' Uhr') + '</div>';
     if (m.fehler) h += '<div class="hinweis-box">' + esc(m.fehler) + '</div>';
     else if (!m.link) h += '<div class="klein">Link wird erstellt …</div>';
     if (eigene.length) h += '<label class="feld">Vorlage<select data-wahl="einladung-vorlage"><option value="">' + (a.Datum === addTage(heute(), 1) ? 'Erinnerung Übung (Standard)' : 'Einladung Übung (Standard)') + '</option>' + eigene.map((v) => '<option value="' + esc(v.ID) + '"' + (v.ID === m.vorlageId ? ' selected' : '') + '>' + esc(v.Anlass) + '</option>').join('') + '</select></label>';
@@ -2669,6 +2755,15 @@
     return fuellen(vorlage('Ausbildungsplan'), { Vorname: p.Vorname || '', Plan: (zeilen.length ? zeilen.join('\n') : 'Noch keine Termine eingeteilt.') + (ort ? '\n\nOrt: ' + ort : '') });
   }
   // ── Stunden aus Übungen: wer im Team war (ohne Angabe: der Kursleiter) ──
+  function kursleiterIds(a) {
+    return String(a.Kursleiter || '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => (D().Nutzer.find((x) => x.Name === n) || {}).ID).filter(Boolean);
+  }
+  function abendAbschliessen(id, team) {
+    const row = { ID: id, Abgeschlossen_am: heute() };
+    if (team !== undefined) row.Team = team;
+    aendern('Uebungsabende', row);
+    S.modal = { typ: 'jetzt-pdf', id: id }; render();
+  }
   function teamVon(a) {
     const t = String(a.Team || '').split(',').filter(Boolean);
     if (t.length) return t;
@@ -2688,13 +2783,13 @@
     const tp = D().Taetigkeit_Personen;
     return aktiveNutzer().map((n) => {
       const rows = tp.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === monat);
-      const ueb = uebungenVon(n.ID, monat);
-      return { id: n.ID, summe: rows.reduce((s2, x) => s2 + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0) + ueb.reduce((s2, a) => s2 + uebungDauer(a), 0), anzahl: rows.length + ueb.length, offen: rows.some((x) => !x.Uebermittelt_am) || (!rows.length && ueb.length > 0) };
+      // Seit 0.17.0: nur Zusatz-Tätigkeiten (Übungen sind über die Anwesenheitsliste gebucht)
+      return { id: n.ID, summe: rows.reduce((s2, x) => s2 + zahl(S.idx.taet[x.Taetigkeit_ID].Stunden), 0), anzahl: rows.length, offen: rows.some((x) => !x.Uebermittelt_am) };
     }).filter((x) => x.anzahl);
   }
   function pdfStundenTeilen(ids, m) {
     const namen = ids.map(nutzerName).join(', ');
-    pdfTeilen({ action: 'pdf_stunden', monat: m, nutzerIds: ids, nutzerId: ids[0] }, 'Stunden ' + MONATE[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + ' · ' + namen, () => ids.forEach((id) => uebermitteln(id, m)));
+    pdfTeilen({ action: 'pdf_stunden', monat: m, nutzerIds: ids, nutzerId: ids[0], mitUebungen: false }, 'Stunden ' + MONATE[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + ' · ' + namen, () => ids.forEach((id) => uebermitteln(id, m)));
   }
   function uebermitteln(nid, monat) {
     D().Taetigkeit_Personen.filter((x) => x.Nutzer_ID === nid && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === monat && !x.Uebermittelt_am)
@@ -2732,7 +2827,7 @@
     D().Uebungsabende.forEach((a) => {
       const offenQr = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).length;
       if (offenQr && !a.Abgeschlossen_am) l.push({ st: 'due', wann: 'jetzt', titel: offenQr + ' QR-Check-in' + (offenQr > 1 ? 's' : '') + ' bestätigen', sub: 'Übung ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), link: ['#/abend/' + a.ID, 'Öffnen'] });
-      if (a.Datum === morgen && !a.Abgeschlossen_am) { const zs = zusageZahlen(a.ID); l.push({ st: 'due', wann: 'Morgen', titel: 'Erinnerung an die Community', sub: 'Übung' + (a.Thema ? ' · ' + a.Thema : '') + ' · ' + zs.ja + ' zugesagt, ' + zs.offen + ' offen', act: ['zusagen', a.ID, 'Erinnerung schicken'] }); }
+      // Übung morgen: seit 0.17.0 als eigene Karte oben unter „Aktuell“ (morgenKarte)
       if (a.Abgeschlossen_am && !a.Exportiert_am) {
         const tage = -(tageBis(a.Abgeschlossen_am) || 0);
         l.push({ st: tage >= grenze ? 'due' : 'open', wann: tage >= grenze ? 'seit ' + tage + ' T.' : 'neu', titel: 'Anwesenheitsliste versenden', sub: 'Übung ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), act: ['pdf-abend', a.ID, 'PDF teilen'] });
@@ -2840,6 +2935,23 @@
     } catch (e) { P.status = 'fehler'; P.fehler = 'netz'; }
     render();
   }
+  async function pubZiffernPruefen() {
+    const P = S.pub;
+    try {
+      const r = await api({ action: 'checkin_pruefen', token: P.token, personId: P.personId, ziffern: P.ziffern });
+      // „nicht_angemeldet“: Schnittstelle noch vor 0.17.0 (kennt die Prüfung nicht) → weiter wie bisher
+      if (r.ok || r.fehler === 'nicht_angemeldet') { P.schritt = 'unterschrift'; P.zfFehler = ''; }
+      else if (['abgelaufen', 'abgeschlossen', 'ungueltig', 'zu_frueh'].indexOf(r.fehler) >= 0) { P.status = 'fehler'; P.fehler = r.fehler; }
+      else { P.schritt = 'ziffern'; P.zfFehler = r.fehler; if (r.ziffern) P.ziffern = ''; }
+    } catch (e) { P.schritt = 'ziffern'; P.zfFehler = 'Keine Verbindung. Bitte erneut versuchen.'; }
+    render();
+    if (P.schritt === 'ziffern') { const f = document.getElementById('pub-ziffern'); if (f) f.focus(); }
+  }
+  function pubZiffernWeiter() {
+    const P = S.pub;
+    if (!/^\d{3}$/.test(P.ziffern || '')) { P.zfFehler = 'Bitte die letzten 3 Ziffern deiner Handynummer eingeben.'; render(); const f = document.getElementById('pub-ziffern'); if (f) f.focus(); return; }
+    P.schritt = 'pruefen'; render(); pubZiffernPruefen();
+  }
   function pubPerson(id) { return ((S.pub.daten && S.pub.daten.personen) || []).find((x) => x.id === id); }
   function seiteOeffentlich() {
     const P = S.pub, d = P.daten || {};
@@ -2866,7 +2978,7 @@
         if (P.vorschlag) liste.sort((x, y) => (y.id === P.vorschlag) - (x.id === P.vorschlag));
         const zeile = (x) => '<button class="anw" data-act="pub-wahl" data-id="' + esc(x.id) + '" ' + (x.status ? 'disabled style="opacity:.55"' : '') + '><span class="wachsen"><span class="fett" style="display:block">' + esc(x.label) + '</span>' +
           (x.status ? '<span class="klein">schon eingecheckt</span>' : x.id === P.vorschlag ? '<span class="klein">zuletzt auf diesem Handy</span>' : '') + '</span><span aria-hidden="true" style="font-size:1.4rem;color:#999">›</span></button>';
-        h += '<div class="klein">Schritt 1 von 2</div>' + abendKarte + '<div class="abschnitt">Wer bist du?</div>';
+        h += '<div class="klein">Schritt 1 von 3</div>' + abendKarte + '<div class="abschnitt">Wer bist du?</div>';
         // Wer zuletzt auf diesem Handy eingecheckt hat, steht als Abkürzung ganz oben
         const abk = P.vorschlag && liste[0] && liste[0].id === P.vorschlag && !liste[0].status ? P.vorschlag : '';
         if (abk) h += zeile(liste[0]);
@@ -2878,9 +2990,19 @@
           h += '<details class="anl doku-gruppe pub-gruppe" data-merk="' + k + '"' + (lade(k, g[2]) ? ' open' : '') + '><summary>' + esc(g[1]) + '<span class="klein doku-zahl">' + l.length + '</span></summary><div class="pub-liste">' + l.map(zeile).join('') + '</div></details>';
         });
         h += '<div class="klein">Nicht in der Liste? Bitte kurz beim Übungsleiter melden.</div>';
+      } else if (P.schritt === 'ziffern' || P.schritt === 'pruefen') {
+        // Seit 0.17.0: Bestätigung mit den letzten 3 Handyziffern, wie beim Zusage-Link
+        const x = pubPerson(P.personId);
+        h += '<div class="klein">Schritt 2 von 3</div><div class="gross">Hallo ' + esc(x ? x.label : '') + '</div>';
+        if (P.schritt === 'pruefen') h += '<div class="leer">Wird geprüft …</div>';
+        else h += '<form data-form="pub-ziffern" class="karte"><label class="feld">Zur Bestätigung: die letzten 3 Ziffern deiner Handynummer<input id="pub-ziffern" inputmode="numeric" autocomplete="off" value="' + esc(P.ziffern) + '" style="font-size:1.4rem;letter-spacing:.4em;max-width:8rem"></label>' +
+          (P.zfFehler ? '<div class="t-miss fett" role="alert">' + esc(P.zfFehler) + '</div>' : '') +
+          '<label class="zeile" style="font-weight:600;cursor:pointer"><input type="checkbox" id="pub-merken"' + (P.merken !== false ? ' checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none"> Auf diesem Handy merken</label>' +
+          '<button class="knopf haupt breit" type="submit">Weiter zur Unterschrift</button></form><button class="knopf breit" data-act="pub-zurueck">Anderen Namen wählen</button>' +
+          '<div class="klein">Keine Handynummer hinterlegt oder neue Nummer? Bitte kurz beim Übungsleiter melden.</div>';
       } else if (P.schritt === 'unterschrift') {
         const x = pubPerson(P.personId);
-        h += '<div class="klein">Schritt 2 von 2</div><div class="gross">Hallo ' + esc(x ? x.label : '') + '</div>' +
+        h += '<div class="klein">Schritt 3 von 3</div><div class="gross">Hallo ' + esc(x ? x.label : '') + '</div>' +
           '<div class="zeile"><span class="wachsen fett">Bitte hier unterschreiben</span><button class="knopf klein-k" data-act="sig-loeschen">Löschen</button></div>' +
           '<div class="unterschrift-feld"><canvas id="sig" width="700" height="300" aria-label="Unterschriftsfeld"></canvas><span id="sig-hinweis">Mit dem Finger unterschreiben</span></div>' +
           '<div class="klein">Ich bestätige, dass ich heute bei der Übung anwesend bin. Die Unterschrift landet nur auf der Anwesenheitsliste dieser Übung.</div>' +
@@ -2980,6 +3102,7 @@
     'auswahl-start': () => { S.abendAuswahl = new Set(); render(); },
     'auswahl-ende': () => { S.abendAuswahl = null; render(); },
     'abend-waehlen': (el) => { const id = el.dataset.id; if (S.abendAuswahl.has(id)) S.abendAuswahl.delete(id); else S.abendAuswahl.add(id); render(); },
+    'abend-mehr': () => { S.abendMehr = (S.abendMehr || 20) + 20; render(); },
     'abend-alle-vergangen': () => { D().Uebungsabende.filter((a) => a.Datum < heute()).forEach((a) => S.abendAuswahl.add(a.ID)); render(); },
     'abende-loeschen': async () => {
       const ids = Array.from(S.abendAuswahl);
@@ -3024,8 +3147,11 @@
     'sig-speichern': (el) => { const c = document.getElementById('sig'); if (!c || !c._gezeichnet) return; signaturSpeichern(el.dataset.wid, signaturDaten(c)); S.modal = null; toast('Unterschrift gespeichert.'); render(); },
     'zeit-abweichend': (el) => { S.modal = { typ: 'zeit', wid: el.dataset.wid }; render(); },
     'abend-abschliessen': (el) => {
-      aendern('Uebungsabende', { ID: el.dataset.id, Abgeschlossen_am: heute() });
-      S.modal = { typ: 'jetzt-pdf', id: el.dataset.id }; render();
+      const a = S.idx.abend[el.dataset.id]; if (!a) return;
+      // Seit 0.17.0: Steht außer dem Kursleiter noch jemand im Team, kurz fragen, wer wirklich da war
+      const leit = kursleiterIds(a);
+      if (String(a.Team || '').split(',').filter((id) => id && leit.indexOf(id) < 0).length) { S.modal = { typ: 'team-da', id: a.ID }; render(); return; }
+      abendAbschliessen(a.ID);
     },
     'abend-oeffnen': async (el) => {
       const a = S.idx.abend[el.dataset.id]; if (!a) return;
@@ -3247,8 +3373,8 @@
     zusagen: (el) => { S.modal = { typ: 'zusagen', id: el.dataset.id }; render(); linkInsFenster('zusagen', el.dataset.id, 'zusage'); },
     qr: (el) => { S.modal = { typ: 'qr', id: el.dataset.id }; render(); linkInsFenster('qr', el.dataset.id, 'qr'); },
     'link-teilen': (el) => textTeilen('Check-in Übung: ' + el.dataset.link),
-    'teilen-wa': () => { const t = document.getElementById('teilen-text').value; window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); },
-    'teilen-system': () => textTeilen(document.getElementById('teilen-text').value),
+    'teilen-wa': () => { const t = document.getElementById('teilen-text').value; window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); if (S.modal && S.modal.typ === 'zusagen') { erinnertVermerken(S.modal.id); render(); } },
+    'teilen-system': () => { textTeilen(document.getElementById('teilen-text').value); if (S.modal && S.modal.typ === 'zusagen') { erinnertVermerken(S.modal.id); render(); } },
     bestaetigen: (el) => { aendern('Anwesenheiten', { ID: el.dataset.wid, Bestaetigt_von: S.auth.ich.Name }); render(); },
     'alle-bestaetigen': (el) => {
       D().Anwesenheiten.filter((w) => w.Abend_ID === el.dataset.id && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).forEach((w) => aendern('Anwesenheiten', { ID: w.ID, Bestaetigt_von: S.auth.ich.Name }));
@@ -3264,16 +3390,29 @@
     'bericht-pdf': (el) => { const j = el.dataset.jahr; pdfTeilen({ action: 'pdf_bericht', titel: 'Jahresbericht Volontäre ' + j, html: berichtHtml(j, berichtDaten(j)) }, 'Jahresbericht ' + j); },
     // öffentliche Seiten
     'pub-neu': () => pubLaden(),
-    'pub-wahl': (el) => { S.pub.personId = el.dataset.id; S.pub.schritt = 'unterschrift'; render(); window.scrollTo(0, 0); },
+    'pub-wahl': (el) => {
+      const P = S.pub, ich = lade(LS_PUB, null);
+      P.personId = el.dataset.id; P.zfFehler = ''; P.merken = true;
+      P.ziffern = ich && ich.id === P.personId && ich.ziffern ? ich.ziffern : '';
+      window.scrollTo(0, 0);
+      // Gemerkte Ziffern: gleich prüfen und direkt zur Unterschrift
+      if (P.ziffern) { P.schritt = 'pruefen'; render(); pubZiffernPruefen(); return; }
+      P.schritt = 'ziffern'; render(); const f = document.getElementById('pub-ziffern'); if (f) f.focus();
+    },
     'pub-zurueck': () => { S.pub.schritt = 'name'; render(); },
     'pub-checkin': async (el) => {
       const c = document.getElementById('sig'); if (!c || !c._gezeichnet) return;
       el.disabled = true; el.textContent = 'Wird gesendet …';
       try {
-        const r = await api({ action: 'checkin', token: S.pub.token, personId: S.pub.personId, dataUrl: signaturDaten(c) });
-        if (!r.ok) { if (['abgelaufen', 'abgeschlossen', 'ungueltig'].indexOf(r.fehler) >= 0) { S.pub.status = 'fehler'; S.pub.fehler = r.fehler; render(); } else { toast(r.fehler); el.disabled = false; el.textContent = 'Absenden'; } return; }
-        const alt = lade(LS_PUB, {}) || {};
-        speichere(LS_PUB, { id: S.pub.personId, ziffern: alt.id === S.pub.personId ? alt.ziffern : '' });
+        const r = await api({ action: 'checkin', token: S.pub.token, personId: S.pub.personId, ziffern: S.pub.ziffern, dataUrl: signaturDaten(c) });
+        if (!r.ok) {
+          if (['abgelaufen', 'abgeschlossen', 'ungueltig'].indexOf(r.fehler) >= 0) { S.pub.status = 'fehler'; S.pub.fehler = r.fehler; render(); }
+          else if (r.ziffern) { S.pub.schritt = 'ziffern'; S.pub.zfFehler = r.fehler; S.pub.ziffern = ''; render(); }
+          else { toast(r.fehler); el.disabled = false; el.textContent = 'Absenden'; }
+          return;
+        }
+        if (S.pub.merken === false) localStorage.removeItem(LS_PUB);
+        else speichere(LS_PUB, { id: S.pub.personId, ziffern: S.pub.ziffern });
         S.pub.vorname = r.vorname; S.pub.schritt = 'fertig'; render();
       } catch (e) { toast('Keine Verbindung. Bitte erneut versuchen.'); el.disabled = false; el.textContent = 'Absenden'; }
     },
@@ -3318,6 +3457,20 @@
   }
 
   const FORMULAR = {
+    'angemeldet-wann': (f) => {
+      const z = D().Zuteilungen.find((x) => x.ID === S.modal.zid); if (!z) return;
+      const extra = spaetLesen(f); if (!extra) return false;
+      const t = termin(z.Termin_ID);
+      aendern('Zuteilungen', Object.assign({ ID: z.ID, Ergebnis: 'offen', Angemeldet_am: extra.Angemeldet_am || heute() }, extra));
+      toast((t ? t.Art : 'Termin') + ': ' + (extra.Nachmeldung === 'ja' ? 'Nachmeldung, angemeldet heute' : 'angemeldet am ' + lang(extra.Angemeldet_am)), null, null, 'dezent');
+    },
+    'team-da': (f) => {
+      const a = S.idx.abend[S.modal.id]; if (!a) return;
+      const team = kursleiterIds(a).concat(f.getAll('team').map(String)).filter((x, i, l) => x && l.indexOf(x) === i);
+      abendAbschliessen(a.ID, team.join(','));
+      return false;
+    },
+    'pub-ziffern': () => { pubZiffernWeiter(); return false; },
     abwesenheit: (f) => {
       const v = String(f.get('Abwesend_von') || ''), b = String(f.get('Abwesend_bis') || '');
       if (b < v) { toast('„bis“ liegt vor „von“.'); return false; }
@@ -3354,18 +3507,21 @@
       const tid = f.get('termin'); if (!tid) { toast('Bitte einen Termin wählen.'); return false; }
       const p = person(S.modal.id), art = S.modal.art, t = termin(tid);
       const stand = terminStand(p, art);
-      if (t.Anmeldeschluss && t.Anmeldeschluss < heute() && !f.get('nachmeldung')) { toast('Anmeldeschluss vorbei. Nur als Ausnahme mit „Nachmeldung“.'); return false; }
+      // Seit 0.17.0: nach dem Anmeldeschluss „rechtzeitig angemeldet (nachgetragen)“ oder „Nachmeldung“
+      let extra = { Nachmeldung: 'nein' };
+      if (t.Anmeldeschluss && t.Anmeldeschluss < heute()) { extra = spaetLesen(f); if (!extra) return false; }
+      const angText = extra.Angemeldet_am ? ' · angemeldet am ' + lang(extra.Angemeldet_am) : extra.Nachmeldung === 'ja' ? ' · Nachmeldung' : '';
       const alt = f.get('alt');
       if (stand.zut && alt === 'ersetzen') {
-        aendern('Zuteilungen', { ID: stand.zut.ID, Termin_ID: tid, Ergebnis: 'offen', Nachmeldung: f.get('nachmeldung') ? 'ja' : 'nein' });
-        toast(art + ': Termin ersetzt.');
+        aendern('Zuteilungen', Object.assign({ ID: stand.zut.ID, Termin_ID: tid, Ergebnis: 'offen' }, extra));
+        toast(art + ': Termin ersetzt' + angText + '.');
         return;
       }
       if (stand.zut) aendern('Zuteilungen', { ID: stand.zut.ID, Ergebnis: alt || (termin(stand.zut.Termin_ID).Beginn < heute() ? 'verpasst' : 'verschoben') });
       const nb = art === 'Prüfung' ? zutFuer(p.ID, 'Prüfung').filter((z) => z.Ergebnis === 'nicht bestanden').length : 0;
       if (nb >= 3) { toast('Höchstens 3 Antritte.'); return false; }
-      aendern('Zuteilungen', { ID: uid('Z'), Person_ID: p.ID, Termin_ID: tid, Antritt: String(nb + 1), Ergebnis: 'offen', Nachmeldung: f.get('nachmeldung') ? 'ja' : 'nein' });
-      toast(art + ' zugeteilt.');
+      aendern('Zuteilungen', Object.assign({ ID: uid('Z'), Person_ID: p.ID, Termin_ID: tid, Antritt: String(nb + 1), Ergebnis: 'offen' }, extra));
+      toast(art + ' zugeteilt' + angText + '.');
     },
     abend: (f) => {
       const row = { ID: S.modal.id || uid('A') };
@@ -3615,6 +3771,7 @@ $app.addEventListener('submit', (e) => {
     'v-status': (v) => { S.filter.ausb = v === 'ausb'; S.filter.int = v === 'int'; },
     'v-offen': (v) => { S.filter.offen = v === 'offen'; },
     'hist-jahr': (v) => { S.histJahr = v; },
+    'abend-jahr': (v) => { speichere('volo.abend.jahr', v); S.abendMehr = 0; },
     'hist-wh': (v) => { S.histWh = v === 'ja'; },
     'std-person': (v) => { S.stdPerson = v; },
     'vorlage-kat': (v) => {
@@ -3629,6 +3786,19 @@ $app.addEventListener('submit', (e) => {
     'bericht-jahr': (v) => { S.berichtJahr = v; },
   };
   $app.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.name === 'termin' && t.form && t.form.dataset.form === 'zuteilen') {
+      const box = document.getElementById('zut-spaet');
+      if (box) { box.hidden = !t.dataset.spaet; const d = t.form.querySelector('input[name="angemeldet_am"]'); if (d && t.dataset.schluss) d.value = t.dataset.schluss; }
+      return;
+    }
+    if (t.name === 'spaet') { const d = document.getElementById('zut-datum'); if (d) d.hidden = t.value !== 'rechtzeitig'; return; }
+    if (t.id === 'zut-ang-datum') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value) || t.value > heute()) { toast('Bitte ein Datum bis heute wählen.'); return; }
+      aendern('Zuteilungen', { ID: t.dataset.zid, Angemeldet_am: t.value }); toast('Anmeldedatum geändert.', null, null, 'dezent'); render(); return;
+    }
+    if (t.id === 'zut-nachmeldung') { aendern('Zuteilungen', { ID: t.dataset.zid, Nachmeldung: t.checked ? 'ja' : 'nein' }); toast(t.checked ? 'Als Nachmeldung vermerkt.' : 'Keine Nachmeldung.', null, null, 'dezent'); render(); return; }
+    if (t.id === 'pub-merken') { S.pub.merken = t.checked; return; }
     const k = e.target.dataset && e.target.dataset.wahl;
     if (k && WAHL[k]) { WAHL[k](e.target.value); render(); }
   });
