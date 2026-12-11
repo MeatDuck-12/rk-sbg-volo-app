@@ -4,9 +4,13 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.17.0';
+  const APP_VERSION = '0.17.1';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.17.1', datum: '2026-12-11', punkte: [
+      'Korrektur: „Zuteilen“ reagierte nicht, wenn der Anmeldeschluss des Termins noch offen war (z. B. Block 2). Geht wieder.',
+      'Schnellerer Abgleich: Änderungen, die du während eines laufenden Abgleichs machst, gehen gleich danach weg – nicht erst bis zu einer Minute später.',
+    ] },
     { v: '0.17.0', datum: '2026-12-11', punkte: [
       'Aktuell: Am Tag vor einer Übung steht sie oben angepinnt mit „Erinnerung schicken“. Nach dem Verschicken wird die Karte grün mit „Erinnerung verschickt“, wer und wann – so schickt niemand doppelt.',
       'Übungen: Eine abgeschlossene Übung lässt sich auch am selben Tag wieder öffnen (Karte antippen → „Ansehen“). „Vergangen“ lässt sich auf- und zuklappen, mit Jahresfilter und „Weitere anzeigen“.',
@@ -417,8 +421,9 @@
   }
 
   async function abgleich() {
-    if (S.syncing || !S.auth || !apiUrl()) return;
-    S.syncing = true; renderStatus();
+    if (S.syncing) { S.nochmal = true; return; } // seit 0.17.1: gleich danach nochmal statt bis zu 60 s warten
+    if (!S.auth || !apiUrl()) return;
+    S.syncing = true; S.nochmal = false; renderStatus();
     try {
       while (S.queue.length) {
         const paket = S.queue.slice(0, 25);
@@ -458,6 +463,8 @@
     } finally {
       S.syncing = false;
       sanftRendern();
+      const noch = S.nochmal; S.nochmal = false;
+      if (noch && S.queue.length && !S.syncFehler && S.online) setTimeout(abgleich, 200);
     }
   }
   function pruefeAnmeldung(res) {
@@ -1309,7 +1316,7 @@
     const r = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none;margin-top:0.1rem"';
     return '<div id="zut-spaet" class="zut-spaet"' + (versteckt ? ' hidden' : '') + '><div class="fett">Anmeldeschluss ist vorbei. Was trifft zu?</div>' +
       '<label class="karte wahl-karte"><input type="radio" name="spaet" value="rechtzeitig" checked ' + r + '><span class="wachsen"><span class="fett" style="display:block">Hat sich rechtzeitig angemeldet</span><span class="klein">Ich trage nur nach</span></span></label>' +
-      '<label class="feld" id="zut-datum">Angemeldet am<input type="date" name="angemeldet_am" value="' + esc(schluss || heute()) + '" max="' + heute() + '"></label>' +
+      '<label class="feld" id="zut-datum">Angemeldet am<input type="date" name="angemeldet_am" value="' + esc(schluss && schluss < heute() ? schluss : heute()) + '" max="' + heute() + '"></label>' +
       '<label class="karte wahl-karte"><input type="radio" name="spaet" value="nachmeldung" ' + r + '><span class="wachsen"><span class="fett" style="display:block">Nachmeldung (Ausnahme)</span><span class="klein">Meldet sich erst jetzt an</span></span></label></div>';
   }
   function spaetLesen(f) {
@@ -2389,7 +2396,7 @@
         const hatVorschlag = art === 'Block 2' && varianteB1 && ts.some((t) => t.Variante === varianteB1);
         const erster = ts.find((t) => hatVorschlag ? t.Variante === varianteB1 : true);
         const ersterSpaet = !!(erster && erster.Anmeldeschluss && erster.Anmeldeschluss < heute());
-        inhalt += '<form data-form="zuteilen" id="zuteilen-form" style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
+        inhalt += '<form data-form="zuteilen" id="zuteilen-form" novalidate style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
           const spaet = t.Anmeldeschluss && t.Anmeldeschluss < heute();
           const vorschlag = art === 'Block 2' && varianteB1 && t.Variante === varianteB1;
           return '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer"><input type="radio" name="termin" value="' + t.ID + '" data-spaet="' + (spaet ? '1' : '') + '" data-schluss="' + esc(t.Anmeldeschluss || '') + '" ' + ((vorschlag || (!hatVorschlag && i === 0)) ? 'checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + (vorschlag ? ' · Vorschlag' : '') + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Anmeldeschluss ' + lang(t.Anmeldeschluss)) + (spaet ? ' · <b class="t-miss">vorbei</b>' : '') + '</div></div></label>';
@@ -2414,7 +2421,7 @@
         const z = d.Zuteilungen.find((x) => x.ID === m.zid); if (!z) return '';
         const t = termin(z.Termin_ID);
         return fenster('Angemeldet · ' + t.Art, '<p style="margin:0">' + esc(name(person(z.Person_ID))) + ' · ' + esc(terminName(t) + ' ' + lang(t.Beginn)) + '</p><div class="klein">Anmeldeschluss war am ' + esc(lang(t.Anmeldeschluss)) + '.</div>' +
-          '<form data-form="angemeldet-wann" style="display:flex;flex-direction:column;gap:0.5rem">' + spaetWahl(t.Anmeldeschluss, false) + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
+          '<form data-form="angemeldet-wann" novalidate style="display:flex;flex-direction:column;gap:0.5rem">' + spaetWahl(t.Anmeldeschluss, false) + '<button class="knopf haupt breit" type="submit">Speichern</button></form>');
       }
       case 'erinnern': {
         const p = person(m.id);
@@ -3789,7 +3796,7 @@ $app.addEventListener('submit', (e) => {
     const t = e.target;
     if (t.name === 'termin' && t.form && t.form.dataset.form === 'zuteilen') {
       const box = document.getElementById('zut-spaet');
-      if (box) { box.hidden = !t.dataset.spaet; const d = t.form.querySelector('input[name="angemeldet_am"]'); if (d && t.dataset.schluss) d.value = t.dataset.schluss; }
+      if (box) { box.hidden = !t.dataset.spaet; const d = t.form.querySelector('input[name="angemeldet_am"]'); if (d && t.dataset.schluss) d.value = t.dataset.schluss < heute() ? t.dataset.schluss : heute(); }
       return;
     }
     if (t.name === 'spaet') { const d = document.getElementById('zut-datum'); if (d) d.hidden = t.value !== 'rechtzeitig'; return; }
