@@ -4,9 +4,16 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.17.1';
+  const APP_VERSION = '0.18.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.18.0', datum: '2026-12-11', punkte: [
+      'Deutlich schnellerer Abgleich: Hat sich nichts geändert, ist er in einem Augenblick fertig. Nach einer Änderung kommt alles mit einer einzigen Anfrage zurück, und die App öffnet sich ohne Warten.',
+      'Änderungen der anderen siehst du schneller: Die App gleicht alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden.',
+      'Mehrere gleichzeitig: Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen erhalten, solange es verschiedene Felder sind. Hat jemand genau dasselbe Feld inzwischen geändert, bleibt der neuere Wert (steht im Verlauf als „nicht übernommen“).',
+      'QR-Check-in beim Ansturm: Viele Volontäre können gleichzeitig unterschreiben. Ist kurz viel los, versucht es die App von selbst nochmal.',
+      'Listen bleiben auch mit vielen Volontären und Übungen flüssig.',
+    ] },
     { v: '0.17.1', datum: '2026-12-11', punkte: [
       'Korrektur: „Zuteilen“ reagierte nicht, wenn der Anmeldeschluss des Termins noch offen war (z. B. Block 2). Geht wieder.',
       'Schnellerer Abgleich: Änderungen, die du während eines laufenden Abgleichs machst, gehen gleich danach weg – nicht erst bis zu einer Minute später.',
@@ -144,7 +151,7 @@
   ];
   const NEU_IN_VERSION = VERSIONEN[0].punkte;
   const LS_PUB = 'volo.pub.ich';
-  const LS = { server: 'volo.server', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
+  const LS = { server: 'volo.server', stand: 'volo.stand', voll: 'volo.voll', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
   const SCHLUESSEL = { Taetigkeit_Personen: ['Taetigkeit_ID', 'Nutzer_ID'] };
   const ARTEN = ['Block 1', 'Block 2', 'Übungstag', 'Prüfung'];
   const ERFOLG = { 'Block 1': ['teilgenommen', 'bestanden'], 'Block 2': ['teilgenommen', 'bestanden'], 'Übungstag': ['teilgenommen', 'bestanden'], 'Prüfung': ['bestanden'] };
@@ -320,26 +327,50 @@
       const i = liste.findIndex((r) => passt(op.blatt, r, op.row));
       if (i >= 0) liste.splice(i, 1);
     } else if (op.typ === 'signatur') {
-      const a = (daten.Anwesenheiten || []).find((r) => r.ID === op.anwesenheitId);
-      if (a) { a.Unterschrift_Datei = 'lokal'; a._wartet = true; }
+      const l = daten.Anwesenheiten || [];
+      const i = l.findIndex((r) => r.ID === op.anwesenheitId);
+      if (i >= 0) l[i] = Object.assign({}, l[i], { Unterschrift_Datei: 'lokal', _wartet: true });
     }
   }
 
-  function aufbauen() {
-    const d = JSON.parse(JSON.stringify(S.server || leer()));
-    Object.keys(leer()).forEach((k) => { if (!d[k]) d[k] = []; });
-    // Reine Datumsfelder immer als JJJJ-MM-TT (ältere Einträge können eine Uhrzeit mitbringen)
+  // Reine Datumsfelder immer als JJJJ-MM-TT (ältere Einträge können eine Uhrzeit mitbringen). Seit 0.18.0 einmal beim Empfang.
+  function normalisieren(d) {
+    if (!d) return d;
     Object.keys(d).forEach((k) => (d[k] || []).forEach((r) => DATUM_FELDER.forEach((f) => { if (typeof r[f] === 'string' && r[f].length > 10 && /^\d{4}-\d{2}-\d{2}T/.test(r[f])) r[f] = r[f].slice(0, 10); })));
-    S.queue.forEach((op) => anwenden(d, op));
+    return d;
+  }
+  function aufbauen() {
+    // Seit 0.18.0: keine Komplettkopie aller Daten bei jedem Antippen. Blätter ohne wartende Änderung werden geteilt,
+    // nur Blätter mit wartenden Änderungen kopiert. Zeilen werden nie verändert, sondern ersetzt.
+    const basis = S.server || leer();
+    const d = {};
+    Object.keys(basis).forEach((k) => { d[k] = basis[k] || []; });
+    Object.keys(leer()).forEach((k) => { if (!d[k]) d[k] = []; });
+    const kopiert = {};
+    S.queue.forEach((op) => {
+      const b = op.typ === 'signatur' ? 'Anwesenheiten' : op.blatt;
+      if (!kopiert[b]) { d[b] = (d[b] || []).slice(); kopiert[b] = true; }
+      anwenden(d, op);
+    });
     S.daten = d;
-    const idx = { person: {}, termin: {}, nutzer: {}, abend: {}, taet: {} };
+    // Nachschlage-Verzeichnisse: statt für jede Zeile ganze Tabellen zu durchsuchen
+    const idx = { person: {}, termin: {}, nutzer: {}, abend: {}, taet: {}, zutPerson: {}, zutTermin: {}, anwAbend: {}, anwPerson: {}, erl: {}, zusage: {}, zutId: {}, anwId: {}, erlId: {} };
+    const dazu = (m, k, v) => { (m[k] || (m[k] = [])).push(v); };
     d.Personen.forEach((p) => { idx.person[p.ID] = p; });
     d.Termine.forEach((t) => { idx.termin[t.ID] = t; });
     d.Nutzer.forEach((n) => { idx.nutzer[n.ID] = n; });
     d.Uebungsabende.forEach((a) => { idx.abend[a.ID] = a; });
     d.Taetigkeiten.forEach((t) => { idx.taet[t.ID] = t; });
+    d.Zuteilungen.forEach((z) => { dazu(idx.zutPerson, z.Person_ID, z); dazu(idx.zutTermin, z.Termin_ID, z); if (!idx.zutId[z.ID]) idx.zutId[z.ID] = z; });
+    d.Anwesenheiten.forEach((w) => { dazu(idx.anwAbend, w.Abend_ID, w); dazu(idx.anwPerson, w.Person_ID, w); if (!idx.anwId[w.ID]) idx.anwId[w.ID] = w; });
+    d.Erledigungen.forEach((e) => { const k = e.Person_ID + '|' + e.Anforderung_ID; if (e.Erledigt_am && !idx.erl[k]) idx.erl[k] = e; if (!idx.erlId[e.ID]) idx.erlId[e.ID] = e; });
+    d.Zusagen.forEach((z) => { const k = z.Abend_ID + '|' + z.Person_ID; if ((z.Antwort === 'ja' || z.Antwort === 'nein') && !idx.zusage[k]) idx.zusage[k] = z; });
     S.idx = idx;
   }
+  function anwVonAbend(id) { return (S.idx.anwAbend[id] || []).slice(); }
+  function anwVonPerson(id) { return (S.idx.anwPerson[id] || []).slice(); }
+  function zutVonPerson(id) { return (S.idx.zutPerson[id] || []).slice(); }
+  function zutVonTermin(id) { return (S.idx.zutTermin[id] || []).slice(); }
 
   // Rollen: wer darf was. „Nur ansehen“-Rollen sehen alles, ändern aber nichts.
   const ROLLEN = [
@@ -360,10 +391,25 @@
   function darfBericht() { return S.auth && ['Admin', 'Übungsleiter', 'Ortsstellenleitung'].indexOf(S.auth.ich.Rolle) >= 0; }
   function istAdmin() { return S.auth && S.auth.ich.Rolle === 'Admin'; }
 
-  function aendern(blatt, row, typ) {
-    if (!darfBlatt(blatt)) { toast('Das darf deine Rolle nicht ändern.'); return false; }
-    const op = { opId: uid('op'), typ: typ || 'upsert', blatt: blatt, row: row, ts: jetztIso() };
-    S.queue.push(op);
+  function aendern(blatt, row, typ) { return aendernMehrere([[blatt, row, typ]]); }
+  // Seit 0.18.0: mehrere Änderungen auf einmal (z. B. „alle bestätigen“, Löschen samt Anwesenheiten) – nur einmal neu berechnen.
+  // Jede Änderung trägt mit, welchen Wert das Handy vorher kannte (alt): Die Schnittstelle erkennt so Konflikte je Feld.
+  function aendernMehrere(liste) {
+    if (liste.some((x) => !darfBlatt(x[0]))) { toast('Das darf deine Rolle nicht ändern.'); return false; }
+    const zuletzt = {};
+    liste.forEach(([blatt, row, typ]) => {
+      const op = { opId: uid('op'), typ: typ || 'upsert', blatt: blatt, row: row, ts: jetztIso() };
+      if (op.typ === 'upsert' && S.daten) {
+        const k = blatt + '|' + schluessel(blatt).map((x) => row[x]).join('|');
+        const vorher = zuletzt[k] || (S.daten[blatt] || []).find((r) => passt(blatt, r, row));
+        if (vorher) {
+          op.alt = {};
+          Object.keys(row).forEach((f) => { if (schluessel(blatt).indexOf(f) < 0 && f.charAt(0) !== '_') op.alt[f] = vorher[f] === undefined || vorher[f] === null ? '' : vorher[f]; });
+        }
+        zuletzt[k] = Object.assign({}, vorher || {}, row);
+      }
+      S.queue.push(op);
+    });
     speichere(LS.queue, S.queue);
     aufbauen();
     abgleichBald();
@@ -389,7 +435,7 @@
   }
   // Gelöschte Zeilen merken, damit „Rückgängig“ sie vollständig wiederherstellen kann
   function zeilenKopie(blatt, rows) { return rows.map((r) => [blatt, Object.assign({}, r)]); }
-  function wiederherstellen(kopien) { kopien.forEach(([b, r]) => aendern(b, r)); render(); }
+  function wiederherstellen(kopien) { if (kopien.length) aendernMehrere(kopien.map(([b, r]) => [b, r])); render(); }
   function signaturSpeichern(anwesenheitId, dataUrl) {
     if (!darfBlatt('Anwesenheiten')) return;
     S.queue.push({ opId: uid('op'), typ: 'signatur', anwesenheitId: anwesenheitId, dataUrl: dataUrl, ts: jetztIso() });
@@ -400,6 +446,17 @@
 
   // ── Schnittstelle und Abgleich ──────────────────────────────
   function apiUrl() { return (window.VOLO_CONFIG && window.VOLO_CONFIG.apiUrl) || ''; }
+  const warte = (ms) => new Promise((f) => setTimeout(f, ms));
+  // Seit 0.18.0: für Check-in und Zusage – ist die Schnittstelle gerade belegt (Ansturm) oder kurz weg, bis zu 3-mal still nachversuchen.
+  // Doppelt schadet nicht: die Schnittstelle erkennt einen schon gespeicherten Check-in.
+  async function apiGeduldig(body) {
+    for (let i = 0; ; i++) {
+      let r;
+      try { r = await api(body); } catch (e) { if (i >= 2) throw e; await warte(1500 + i * 1000); continue; }
+      if (r && r.fehler === 'beschaeftigt' && i < 3) { await warte(1200 + Math.random() * 1800 + i * 800); continue; }
+      return r;
+    }
+  }
   async function api(body) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const t = setTimeout(() => ctrl && ctrl.abort(), 45000);
@@ -420,14 +477,43 @@
     render();
   }
 
+  // Seit 0.18.0: Antwort der Schnittstelle übernehmen. Liefert true, wenn sich Daten geändert haben.
+  function protokollAb() { const p = S.server && S.server.Protokoll; return p && p.length && p[0].Zeitpunkt ? String(p[0].Zeitpunkt) : ''; }
+  function datenUebernehmen(s) {
+    if (s.ich && JSON.stringify(s.ich) !== JSON.stringify(S.auth.ich)) { S.auth.ich = s.ich; speichere(LS.auth, S.auth); }
+    S.letzterSync = jetztIso();
+    speichere(LS.sync, S.letzterSync);
+    if (s.unveraendert || !s.daten) return false;
+    const d = normalisieren(s.daten);
+    if (s.protokollTeil && S.server && S.server.Protokoll) {
+      // nur neue Protokoll-Einträge bekommen: vorne anfügen, doppelte weglassen, höchstens 600
+      const kenn = (e) => [e.Zeitpunkt, e.Nutzer, e.Aktion, e.Blatt, e.Datensatz_ID, e.Feld, e.Alt, e.Neu].join('\u0001');
+      const neu = d.Protokoll || [], da = {};
+      neu.forEach((e) => { da[kenn(e)] = 1; });
+      d.Protokoll = neu.concat(S.server.Protokoll.filter((e) => !da[kenn(e)])).slice(0, 600);
+    }
+    S.server = d;
+    S.stand = s.stand || '';
+    speichere(LS.server, S.server);
+    speichere(LS.stand, S.stand);
+    return true;
+  }
+  let besetzt = 0;
   async function abgleich() {
     if (S.syncing) { S.nochmal = true; return; } // seit 0.17.1: gleich danach nochmal statt bis zu 60 s warten
     if (!S.auth || !apiUrl()) return;
     S.syncing = true; S.nochmal = false; renderStatus();
+    let neu = false;
+    const fehlerVorher = S.syncFehler, queueVorher = S.queue.length;
     try {
+      // Alle 10 Minuten einmal komplett frisch (ohne Zwischenspeicher der Schnittstelle), sonst nur mit dem bekannten Stand
+      const frisch = !S.stand || !S.vollAm || Date.now() - S.vollAm > 10 * 60000;
+      const basis = () => ({ key: S.auth.key, stand: frisch ? '' : S.stand, frisch: frisch, protokollAb: frisch ? '' : protokollAb() });
+      let geladen = false;
       while (S.queue.length) {
         const paket = S.queue.slice(0, 25);
-        const res = await api({ action: 'ops', key: S.auth.key, ops: paket });
+        const letzte = S.queue.length <= paket.length;
+        const res = await api(Object.assign(basis(), { action: 'ops', ops: paket, mitDaten: letzte }));
         if (!res.ok) { pruefeAnmeldung(res); throw new Error(res.fehler || 'Abgleich fehlgeschlagen'); }
         const erledigt = {};
         (res.ergebnisse || []).forEach((e) => {
@@ -436,33 +522,39 @@
             const op = paket.find((o) => o.opId === e.opId);
             S.fehlerOps.push({ zeit: jetztIso(), fehler: e.fehler, blatt: op && op.blatt, row: op && op.row });
           } else if (e.konflikt) {
-            toast('Eine Änderung war schon überholt, die neuere bleibt.');
+            toast('Jemand anderer hat das inzwischen geändert – der neuere Wert bleibt.');
           }
         });
         S.queue = S.queue.filter((o) => !erledigt[o.opId]);
         speichere(LS.queue, S.queue);
         speichere(LS.fehler, S.fehlerOps.slice(-30));
+        // seit 0.18.0: die letzte Sendung bringt die neuen Daten gleich mit (ältere Schnittstelle: ohne „stand“ → unten laden)
+        if (letzte && res.stand) { if (datenUebernehmen(res)) neu = true; geladen = true; }
         if (!Object.keys(erledigt).length) break;
       }
-      const s = await api({ action: 'sync', key: S.auth.key });
-      if (!s.ok) { pruefeAnmeldung(s); throw new Error(s.fehler || 'Laden fehlgeschlagen'); }
-      S.server = s.daten;
-      S.auth.ich = s.ich;
-      speichere(LS.auth, S.auth);
-      speichere(LS.server, S.server);
-      S.letzterSync = jetztIso();
-      speichere(LS.sync, S.letzterSync);
-      S.online = true; S.syncFehler = '';
-      aufbauen();
-      vorlagenErgaenzen();
-      metaSpeichern();
+      if (!geladen) {
+        const s = await api(Object.assign(basis(), { action: 'sync' }));
+        if (!s.ok) { pruefeAnmeldung(s); throw new Error(s.fehler || 'Laden fehlgeschlagen'); }
+        if (datenUebernehmen(s)) neu = true;
+      }
+      if (frisch) { S.vollAm = Date.now(); speichere(LS.voll, S.vollAm); }
+      S.online = true; S.syncFehler = ''; besetzt = 0;
+      if (neu || S.queue.length !== queueVorher) aufbauen();
+      if (neu) { vorlagenErgaenzen(); metaSpeichern(); }
       if (S.startPruefung) { S.startPruefung = false; setTimeout(neueAufgabenPruefen, 0); }
     } catch (e) {
-      S.online = navigator.onLine && !/fetch|network|abort/i.test(String(e && e.message));
-      S.syncFehler = S.online ? String(e.message || e) : '';
+      if (String(e && e.message) === 'beschaeftigt' && besetzt < 3) {
+        // Schnittstelle gerade belegt (mehrere gleichzeitig): still gleich nochmal, Änderungen bleiben am Handy
+        besetzt++; S.syncFehler = '';
+        setTimeout(abgleich, 1500 + Math.random() * 2500);
+      } else {
+        S.online = navigator.onLine && !/fetch|network|abort/i.test(String(e && e.message));
+        S.syncFehler = S.online ? (String(e && e.message) === 'beschaeftigt' ? 'Gerade viel los – versuche es gleich nochmal.' : String(e.message || e)) : '';
+      }
     } finally {
       S.syncing = false;
-      sanftRendern();
+      // seit 0.18.0: nur neu zeichnen, wenn sich etwas geändert hat (sonst springt nichts beim Lesen)
+      if (neu || S.queue.length !== queueVorher || S.syncFehler !== fehlerVorher) sanftRendern(); else renderStatus();
       const noch = S.nochmal; S.nochmal = false;
       if (noch && S.queue.length && !S.syncFehler && S.online) setTimeout(abgleich, 200);
     }
@@ -519,9 +611,9 @@
     return D().Anforderungen.filter((a) => a.Aktiv !== 'nein' && a.Gilt_fuer_Status === status)
       .sort((a, b) => zahl(a.Reihenfolge) - zahl(b.Reihenfolge));
   }
-  function erledigung(pid, aid) { return D().Erledigungen.find((e) => e.Person_ID === pid && e.Anforderung_ID === aid && e.Erledigt_am); }
+  function erledigung(pid, aid) { return S.idx.erl[pid + '|' + aid]; }
   function zutFuer(pid, art) {
-    return D().Zuteilungen.filter((z) => z.Person_ID === pid && termin(z.Termin_ID) && termin(z.Termin_ID).Art === art)
+    return zutVonPerson(pid).filter((z) => termin(z.Termin_ID) && termin(z.Termin_ID).Art === art)
       .sort((a, b) => String(termin(a.Termin_ID).Beginn).localeCompare(String(termin(b.Termin_ID).Beginn)));
   }
   // Person kommt aus der FWKO-App: bis zur Weiterleitung pflegt die Freiwilligenkoordination die Interessenten-Haken
@@ -603,7 +695,7 @@
   function anwesenheit(p) {
     const ab = D().Uebungsabende.filter((a) => a.Datum && a.Datum <= heute() && (!p.Community_Eintritt || a.Datum >= p.Community_Eintritt));
     const ids = {}; ab.forEach((a) => { ids[a.ID] = a; });
-    const da = D().Anwesenheiten.filter((w) => w.Person_ID === p.ID && ids[w.Abend_ID]);
+    const da = anwVonPerson(p.ID).filter((w) => ids[w.Abend_ID]);
     const letzte = da.map((w) => ids[w.Abend_ID].Datum).sort().pop() || '';
     return { da: da.length, von: ab.length, letzte: letzte };
   }
@@ -730,7 +822,7 @@
   }
   function meineAufgaben() { return D().Aufgaben.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am).sort((a, b) => String(a.Faellig_am || '9').localeCompare(String(b.Faellig_am || '9'))); }
 
-  function personLoeschbar(p) { return istTest(p) || (!D().Anwesenheiten.some((w) => w.Person_ID === p.ID) && !D().Zuteilungen.some((z) => z.Person_ID === p.ID)); }
+  function personLoeschbar(p) { return istTest(p) || (!anwVonPerson(p.ID).length && !zutVonPerson(p.ID).length); }
   function plusTage(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   const BLATT_TEXT = { Personen: 'Volontäre', Erledigungen: 'Haken', Termine: 'Terminkatalog', Zuteilungen: 'Termine bei Personen', Uebungsabende: 'Übungen', Anwesenheiten: 'Anwesenheit und Unterschriften', Taetigkeiten: 'Tätigkeiten', Taetigkeit_Personen: 'Tätigkeiten (Personen)', Aufgaben: 'Aufgaben', Vorlagen: 'Vorlagen', Zusagen: 'Zusagen', Anforderungen: 'Anforderungen' };
   const EINF_LEITUNG = [['Aktuell', 'Zeigt, was jetzt zu tun ist: Fristen der Volontäre, heutige Übung, deine Aufgaben.'], ['Volontäre', 'Alle Personen mit Status und Terminen. „+ Person“ legt jemanden an, Antippen öffnet die Karte.'], ['Übung', 'Übung anlegen, beim Termin antippen wer da ist, unterschreiben lassen, abschließen und als PDF teilen.'], ['Stunden', 'Eigene Tätigkeiten eintragen. Stunden aus Übungen kommen automatisch dazu.']];
@@ -1036,7 +1128,7 @@
       kommend.push({ datum: a.Datum, titel: 'Übung' + (a.Thema ? ' · ' + a.Thema : ''), sub: (a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : ''), link: '#/abend/' + a.ID, knopf: a.Datum === heute() ? 'Starten' : 'Öffnen' });
     });
     D().Termine.filter((t) => t.Beginn >= heute() && tageBis(t.Beginn) <= 45).forEach((t) => {
-      const wer = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).map((z) => person(z.Person_ID)).filter(Boolean);
+      const wer = zutVonTermin(t.ID).filter((z) => ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).map((z) => person(z.Person_ID)).filter(Boolean);
       if (wer.length) kommend.push({ datum: t.Beginn, titel: terminName(t) + ' beginnt', sub: wer.map((p) => p.Vorname).join(', ') });
     });
     D().Personen.filter((p) => p.Abwesend_bis && p.Abwesend_bis >= heute() && (p.Status === 'In Ausbildung' || p.Status === 'Interessent')).forEach((p) => {
@@ -1355,7 +1447,7 @@
     for (let i = 5; i >= 0; i--) { const m = new Date(d.getFullYear(), d.getMonth() - i, 1); monate.push(m.getFullYear() + '-' + pad(m.getMonth() + 1)); }
     const werte = monate.map((m) => {
       const ab = D().Uebungsabende.filter((a) => a.Datum && a.Datum.slice(0, 7) === m && a.Datum <= heute());
-      const da = D().Anwesenheiten.filter((w) => w.Person_ID === p.ID && ab.some((a) => a.ID === w.Abend_ID)).length;
+      const da = anwVonPerson(p.ID).filter((w) => ab.some((a) => a.ID === w.Abend_ID)).length;
       return { m: m, da: da, von: ab.length };
     });
     if (!werte.some((w) => w.von)) return '';
@@ -1379,9 +1471,9 @@
   function datensatzName(e) {
     const id = String(e.Datensatz_ID || '');
     const p = person(id); if (p) return name(p);
-    const z = D().Zuteilungen.find((x) => x.ID === id); if (z) { const t = termin(z.Termin_ID); return (person(z.Person_ID) ? name(person(z.Person_ID)) : '') + (t ? ' · ' + t.Art + ' ' + kurz(t.Beginn) : ''); }
-    const er = D().Erledigungen.find((x) => x.ID === id); if (er) { const a = D().Anforderungen.find((x) => x.ID === er.Anforderung_ID); return (person(er.Person_ID) ? name(person(er.Person_ID)) : '') + (a ? ' · ' + a.Name : ''); }
-    const w = D().Anwesenheiten.find((x) => x.ID === id); if (w) { const ab = S.idx.abend[w.Abend_ID]; return (person(w.Person_ID) ? name(person(w.Person_ID)) : '') + (ab ? ' · Übung ' + kurz(ab.Datum) : ''); }
+    const z = S.idx.zutId[id]; if (z) { const t = termin(z.Termin_ID); return (person(z.Person_ID) ? name(person(z.Person_ID)) : '') + (t ? ' · ' + t.Art + ' ' + kurz(t.Beginn) : ''); }
+    const er = S.idx.erlId[id]; if (er) { const a = D().Anforderungen.find((x) => x.ID === er.Anforderung_ID); return (person(er.Person_ID) ? name(person(er.Person_ID)) : '') + (a ? ' · ' + a.Name : ''); }
+    const w = S.idx.anwId[id]; if (w) { const ab = S.idx.abend[w.Abend_ID]; return (person(w.Person_ID) ? name(person(w.Person_ID)) : '') + (ab ? ' · Übung ' + kurz(ab.Datum) : ''); }
     const ab = S.idx.abend[id]; if (ab) return 'Übung ' + kurz(ab.Datum);
     const t = S.idx.taet[id]; if (t) return 'Tätigkeit ' + kurz(t.Datum) + (t.Bemerkung ? ' · ' + t.Bemerkung : '');
     const tm = termin(id); if (tm) return tm.Art + ' ' + kurz(tm.Beginn);
@@ -1405,7 +1497,7 @@
     D().Personen.forEach((p) => { [p.Ende_am, p.Community_Eintritt].forEach((d) => { if (d) jahre[d.slice(0, 4)] = true; }); });
     const liste = Object.keys(jahre).sort().reverse();
     const j = S.histJahr || '';
-    const mitWh = (p) => D().Zuteilungen.some((z) => z.Person_ID === p.ID && zahl(z.Antritt) > 1);
+    const mitWh = (p) => zutVonPerson(p.ID).some((z) => zahl(z.Antritt) > 1);
     let pers = D().Personen.filter((p) => p.Status === 'Abgeschlossen' || p.Status === 'Ausgeschieden');
     if (j) pers = pers.filter((p) => String(p.Ende_am).slice(0, 4) === j);
     if (S.histWh) pers = pers.filter(mitWh);
@@ -1429,7 +1521,7 @@
 
   // ── Übungen ────────────────────────────────────────────
   function heuteKarte(a) {
-    const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
+    const n = anwVonAbend(a.ID).length;
     const zs = zusageZahlen(a.ID);
     const kopfZeile = '<div class="zeile"><div class="datum-box rot"><span>HEUTE</span><b>' + esc(a.Von || '') + '</b></div><div class="wachsen"><div class="fett">' + esc(a.Thema || 'Übung') + '</div>' +
       '<div class="klein">' + esc((a.Von || '') + (a.Bis ? '–' + a.Bis : '') + (a.Kursleiter ? ' · ' + a.Kursleiter : '')) + ' · ' + (n ? n + ' anwesend' : zs.ja + ' zugesagt') + '</div></div>' + (a.Abgeschlossen_am ? pill('ok', 'abgeschlossen') : '') + '</div>';
@@ -1464,7 +1556,7 @@
       '<div class="knopfreihe">' + (kannSchreiben('uebung') ? '<button class="knopf" data-act="themenplan">Themenplan teilen</button>' : '') + '<a class="knopf" href="#/anwesenheit">Anwesenheitsverlauf</a></div>';
     const ausw = S.abendAuswahl;
     const zeile = (a) => {
-      const n = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length;
+      const n = anwVonAbend(a.ID).length;
       const an = ausw && ausw.has(a.ID);
       const kopfTag = ausw ? '<button type="button" class="karte abend-zeile waehlbar' + (an ? ' gewaehlt' : '') + '" data-act="abend-waehlen" data-id="' + a.ID + '" aria-pressed="' + !!an + '">' : '<a class="karte abend-zeile" href="#/abend/' + a.ID + '" data-lang="' + a.ID + '">';
       return kopfTag.replace('class="karte', 'style="text-decoration:none;color:inherit;flex-direction:row;align-items:center" class="karte') + (ausw ? '<span class="kreis' + (an ? ' an' : '') + '" aria-hidden="true">' + (an ? '✓' : '') + '</span>' : '') + '<div class="datum-box"><span>' + wochentag(a.Datum).toUpperCase() + '</span><b>' + kurz(a.Datum) + '</b></div>' +
@@ -1490,7 +1582,7 @@
     h += '</div></details>';
     return h + '</main>' + (kannSchreiben('uebung') ? '<button class="fab" data-act="abend-neu">' + ICON.plus + 'Übung</button>' : '') + leiste('abend');
   }
-  function anwesenheitVon(abendId, pid) { return D().Anwesenheiten.find((w) => w.Abend_ID === abendId && w.Person_ID === pid); }
+  function anwesenheitVon(abendId, pid) { return (S.idx.anwAbend[abendId] || []).find((w) => w.Person_ID === pid); }
   function seiteAbend(id) {
     const a = S.idx.abend[id];
     if (!a) return kopf('Nicht gefunden', '', { zurueck: '#/abend' }) + '<main class="inhalt"><div class="leer">Diese Übung existiert nicht.</div></main>';
@@ -1498,7 +1590,7 @@
     const schreib = kannSchreiben('uebung') && !zu;
     const haeufig = {};
     D().Anwesenheiten.forEach((w) => { haeufig[w.Person_ID] = (haeufig[w.Person_ID] || 0) + 1; });
-    const da = D().Anwesenheiten.filter((w) => w.Abend_ID === id);
+    const da = anwVonAbend(id);
     const idsDa = {}; da.forEach((w) => { idsDa[w.Person_ID] = w; });
     let pers = aktivePersonen().slice();
     da.forEach((w) => { const p = person(w.Person_ID); if (p && pers.indexOf(p) < 0) pers.push(p); });
@@ -1642,7 +1734,7 @@
       h += '<div class="abschnitt">' + esc(art) + '</div>';
       if (!ts.length) h += '<div class="klein">Keine Termine.</div>';
       ts.forEach((t) => {
-        const n = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
+        const n = zutVonTermin(t.ID).filter((z) => ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
         h += '<' + (kannSchreiben() ? 'button data-act="termin-bearbeiten" data-id="' + t.ID + '"' : 'div') + ' class="karte liste-eintrag" style="flex-direction:row;align-items:center;text-align:left;width:100%;border:0;font:inherit;color:inherit' + (String(t.Ende || t.Beginn) < heute() ? ';opacity:0.6' : '') + '"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + '</div><div class="klein">' + esc([t.Variante, t.Anmeldeschluss ? 'Anmeldeschluss ' + lang(t.Anmeldeschluss) : 'kein Anmeldeschluss'].filter(Boolean).join(' · ')) + '</div></div>' + (n ? pill('reg', n + ' zugeteilt') : '') +
           (kannSchreiben() ? '<span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span>' : '') + '</' + (kannSchreiben() ? 'button' : 'div') + '>';
       });
@@ -2166,7 +2258,8 @@
       ['Aufbau', 'Unten wechselst du zwischen Aktuell, Volontäre, Übung, Stunden, Aufgaben und Mehr (Einstellungen, Auswertungen, Vorlagen, Hilfe). Oben rechts öffnet „?“ die Hilfe zur jeweiligen Seite, das kleine „i“ erklärt einzelne Bereiche.'],
       ['Suche', 'Die Lupe oben (auf den Hauptseiten) sucht in Volontären (auch Historie), Übungen, Aufgaben, Tätigkeiten und Terminen. Telefonnummern findest du schon mit 3 Ziffern.'],
       ['Nur ansehen', 'Hospitant und Ortsstellenleitung sehen oben den Hinweis „Nur ansehen“. Ändern ist für diese Rollen nicht möglich.'],
-      ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt den Stand: grün = aktuell, gelb = Änderungen warten, grau = offline. Sobald Netz da ist, wird automatisch abgeglichen. Antippen gleicht sofort ab.']]],
+      ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt den Stand: grün = aktuell, gelb = Änderungen warten, grau = offline. Sobald Netz da ist, wird automatisch abgeglichen. Antippen gleicht sofort ab.'],
+      ['Mehrere gleichzeitig', 'Ihr könnt zu zweit oder zu dritt gleichzeitig eintragen, auch mehrere Dinge schnell hintereinander. Die App gleicht etwa alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden – dann siehst du, was die anderen eingetragen haben. Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen. Nur wenn jemand genau dasselbe Feld inzwischen geändert hat, bleibt der neuere Wert; deine Änderung steht dann im Verlauf als „nicht übernommen“.']]],
     ['Aktuell', [
       ['Was ansteht', 'Oben steht die heutige Übung mit „Starten“ und „QR-Code“, am Vortag einer Übung zusätzlich die Karte „Morgen“ mit „Erinnerung schicken“. Nach dem Verschicken wird sie grün („Erinnerung verschickt“, wer und wann) und bleibt bis Mitternacht stehen. Darunter alle Fristen der Volontäre – sortiert nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.'],
       ['Wartende Änderungen', 'Den Punkt oben antippen: Dort steht, wie viele Änderungen noch am Handy warten und wofür. „Jetzt abgleichen“ sendet sofort.'],
@@ -2581,6 +2674,7 @@
   const HILFE = {
     allgemein: [['Die Bereiche', 'Unten wechselst du zwischen Aktuell (was ansteht), Volontäre (alle Personen), Übung (Übungen mit Anwesenheit), Stunden (Zusatz-Tätigkeiten), Aufgaben (im Team) und Mehr. Unter Mehr findest du Einstellungen, Auswertungen (Bericht, Historie, Verlauf), Vorlagen, Terminkatalog und Hilfe.'],
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
+      ['Mehrere gleichzeitig', 'Ihr könnt zu zweit oder zu dritt gleichzeitig eintragen. Die App gleicht etwa alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden. Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen. Nur wenn jemand genau dasselbe Feld inzwischen geändert hat, bleibt der neuere Wert – deine Änderung steht dann im Verlauf als „nicht übernommen“.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
     aktuell: [['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
@@ -2670,7 +2764,7 @@
     D().Zusagen.forEach((z) => { if (z.Abend_ID === abendId && aktiv[z.Person_ID]) { if (z.Antwort === 'ja') ja++; else if (z.Antwort === 'nein') nein++; } });
     return { ja: ja, nein: nein, offen: Object.keys(aktiv).length - ja - nein };
   }
-  function zusageVon(abendId, pid) { return D().Zusagen.find((z) => z.Abend_ID === abendId && z.Person_ID === pid && (z.Antwort === 'ja' || z.Antwort === 'nein')); }
+  function zusageVon(abendId, pid) { return S.idx.zusage[abendId + '|' + pid]; }
   function zusageMarke(abendId, pid, w) {
     if (w) return '';
     const z = zusageVon(abendId, pid);
@@ -2799,8 +2893,9 @@
     pdfTeilen({ action: 'pdf_stunden', monat: m, nutzerIds: ids, nutzerId: ids[0], mitUebungen: false }, 'Stunden ' + MONATE[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + ' · ' + namen, () => ids.forEach((id) => uebermitteln(id, m)));
   }
   function uebermitteln(nid, monat) {
-    D().Taetigkeit_Personen.filter((x) => x.Nutzer_ID === nid && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === monat && !x.Uebermittelt_am)
-      .forEach((x) => aendern('Taetigkeit_Personen', { Taetigkeit_ID: x.Taetigkeit_ID, Nutzer_ID: nid, Uebermittelt_am: heute(), Uebermittelt_von: S.auth.ich.Name }));
+    const liste = D().Taetigkeit_Personen.filter((x) => x.Nutzer_ID === nid && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === monat && !x.Uebermittelt_am)
+      .map((x) => ['Taetigkeit_Personen', { Taetigkeit_ID: x.Taetigkeit_ID, Nutzer_ID: nid, Uebermittelt_am: heute(), Uebermittelt_von: S.auth.ich.Name }]);
+    if (liste.length) aendernMehrere(liste);
   }
   async function pdfTeilen(body, titel, danach) {
     if (!navigator.onLine) { toast('Für das PDF braucht es Internet.'); return; }
@@ -2832,7 +2927,7 @@
     const morgen = addTage(heute(), 1);
     const grenze = zahl(einstellung('Export_nicht_versendet_Tage', '2')) || 2;
     D().Uebungsabende.forEach((a) => {
-      const offenQr = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).length;
+      const offenQr = anwVonAbend(a.ID).filter((w) => w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).length;
       if (offenQr && !a.Abgeschlossen_am) l.push({ st: 'due', wann: 'jetzt', titel: offenQr + ' QR-Check-in' + (offenQr > 1 ? 's' : '') + ' bestätigen', sub: 'Übung ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : ''), link: ['#/abend/' + a.ID, 'Öffnen'] });
       // Übung morgen: seit 0.17.0 als eigene Karte oben unter „Aktuell“ (morgenKarte)
       if (a.Abgeschlossen_am && !a.Exportiert_am) {
@@ -2868,7 +2963,7 @@
   function anwesenheitsDaten() {
     const ab = D().Uebungsabende.filter((a) => a.Datum && a.Datum <= heute()).sort((a, b) => a.Datum.localeCompare(b.Datum));
     const da = {}; D().Anwesenheiten.forEach((w) => { da[w.Abend_ID + '|' + w.Person_ID] = true; });
-    const pers = D().Personen.filter((p) => p.Status === 'In Ausbildung' || (p.Status === 'Interessent' && D().Anwesenheiten.some((w) => w.Person_ID === p.ID)))
+    const pers = D().Personen.filter((p) => p.Status === 'In Ausbildung' || (p.Status === 'Interessent' && anwVonPerson(p.ID).length > 0))
       .sort((a, b) => name(a).localeCompare(name(b)));
     return { ab: ab, da: da, pers: pers };
   }
@@ -2878,7 +2973,7 @@
     let h = kopf('Anwesenheitsverlauf', 'Übungen', { zurueck: '#/abend', hilfe: 'anwesenheit' }) + '<main class="inhalt">';
     // Teilnahme pro Monat
     const monate = {};
-    x.ab.forEach((a) => { const m = a.Datum.slice(0, 7); monate[m] = monate[m] || { abende: 0, tn: 0 }; monate[m].abende++; monate[m].tn += D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length; });
+    x.ab.forEach((a) => { const m = a.Datum.slice(0, 7); monate[m] = monate[m] || { abende: 0, tn: 0 }; monate[m].abende++; monate[m].tn += anwVonAbend(a.ID).length; });
     const mk = Object.keys(monate).sort().slice(-6);
     if (mk.length) {
       const max = Math.max.apply(null, mk.map((m) => monate[m].tn / monate[m].abende)) || 1;
@@ -2903,7 +2998,7 @@
           return '<td>' + (x.da[a.ID + '|' + p.ID] ? '<b class="t-ok">✓</b>' : vor ? '' : '<span style="color:#BBB">·</span>') + '</td>';
         }).join('') + '<td><b>' + q + '%</b>' + trend + '</td></tr>';
       });
-      h += '<tr class="summe"><th>Gesamt</th>' + letzte.map((a) => '<td>' + D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID).length + '</td>').join('') + '<td></td></tr></tbody></table></div>';
+      h += '<tr class="summe"><th>Gesamt</th>' + letzte.map((a) => '<td>' + anwVonAbend(a.ID).length + '</td>').join('') + '<td></td></tr></tbody></table></div>';
     }
     h += '<button class="knopf" data-act="csv-anwesenheit">Als Tabelle exportieren (alle Übungen)</button>';
     return h + '</main>' + leiste('abend');
@@ -3118,19 +3213,17 @@
       const vers = ids.filter((id) => S.idx.abend[id] && S.idx.abend[id].Exportiert_am).length;
       if (!(await frage(ids.length + (ids.length === 1 ? ' Übung' : ' Übungen') + ' löschen?' + (ws.length ? '\n\nDabei werden auch ' + ws.length + ' Anwesenheit(en) samt Unterschrift entfernt.' : '') + (vers ? '\n\nAchtung: Bei ' + vers + ' davon wurde die Anwesenheitsliste bereits versendet.' : '')))) return;
       const kopie = zeilenKopie('Uebungsabende', ids.map((id) => S.idx.abend[id]).filter(Boolean)).concat(zeilenKopie('Anwesenheiten', ws));
-      ws.forEach((w) => aendern('Anwesenheiten', { ID: w.ID }, 'delete'));
-      ids.forEach((id) => aendern('Uebungsabende', { ID: id }, 'delete'));
+      aendernMehrere(ws.map((w) => ['Anwesenheiten', { ID: w.ID }, 'delete']).concat(ids.map((id) => ['Uebungsabende', { ID: id }, 'delete'])));
       S.abendAuswahl = null; toast(ids.length + (ids.length === 1 ? ' Übung gelöscht.' : ' Übungen gelöscht.'), 'Rückgängig', () => wiederherstellen(kopie)); render();
     },
     'abend-loeschen': async (el) => {
       const a = S.idx.abend[el.dataset.id]; if (!a) return;
-      const ws = D().Anwesenheiten.filter((w) => w.Abend_ID === a.ID);
+      const ws = anwVonAbend(a.ID);
       const fr = 'Übung vom ' + lang(a.Datum) + (a.Thema ? ' (' + a.Thema + ')' : '') + ' löschen?' +
         (ws.length ? '\n\nDabei werden auch ' + ws.length + ' Anwesenheit(en) samt Unterschrift entfernt.' : '') + (a.Exportiert_am ? '\n\nAchtung: Die Anwesenheitsliste wurde bereits versendet.' : '');
       if (!(await frage(fr))) return;
       const kopie = zeilenKopie('Uebungsabende', [a]).concat(zeilenKopie('Anwesenheiten', ws));
-      ws.forEach((w) => aendern('Anwesenheiten', { ID: w.ID }, 'delete'));
-      aendern('Uebungsabende', { ID: a.ID }, 'delete');
+      aendernMehrere(ws.map((w) => ['Anwesenheiten', { ID: w.ID }, 'delete']).concat([['Uebungsabende', { ID: a.ID }, 'delete']]));
       S.modal = null; toast('Übung gelöscht.', 'Rückgängig', () => wiederherstellen(kopie));
       if (route()[0] === 'abend' && route()[1]) location.hash = '#/abend'; else render();
     },
@@ -3191,11 +3284,8 @@
       const er = D().Erledigungen.filter((x) => x.Person_ID === p.ID), zs = D().Zusagen.filter((x) => x.Person_ID === p.ID);
       const aw = test ? D().Anwesenheiten.filter((x) => x.Person_ID === p.ID) : [], zt = test ? D().Zuteilungen.filter((x) => x.Person_ID === p.ID) : [];
       const kopie = zeilenKopie('Personen', [p]).concat(zeilenKopie('Erledigungen', er), zeilenKopie('Zusagen', zs), zeilenKopie('Anwesenheiten', aw), zeilenKopie('Zuteilungen', zt));
-      er.forEach((x) => aendern('Erledigungen', { ID: x.ID }, 'delete'));
-      zs.forEach((x) => aendern('Zusagen', { ID: x.ID }, 'delete'));
-      aw.forEach((x) => aendern('Anwesenheiten', { ID: x.ID }, 'delete'));
-      zt.forEach((x) => aendern('Zuteilungen', { ID: x.ID }, 'delete'));
-      aendern('Personen', { ID: p.ID }, 'delete');
+      aendernMehrere([].concat(er.map((x) => ['Erledigungen', { ID: x.ID }, 'delete']), zs.map((x) => ['Zusagen', { ID: x.ID }, 'delete']),
+        aw.map((x) => ['Anwesenheiten', { ID: x.ID }, 'delete']), zt.map((x) => ['Zuteilungen', { ID: x.ID }, 'delete']), [['Personen', { ID: p.ID }, 'delete']]));
       S.modal = null; location.hash = '#/volontaere';
       toast(name(p) + ' gelöscht.', 'Rückgängig', () => { wiederherstellen(kopie); location.hash = '#/person/' + p.ID; });
     },
@@ -3343,7 +3433,7 @@
     'termin-bearbeiten': (el) => { S.modal = { typ: 'termin', id: el.dataset.id }; render(); },
     'termin-entfernen': async (el) => {
       const t = termin(el.dataset.id);
-      const n = D().Zuteilungen.filter((z) => z.Termin_ID === t.ID && ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
+      const n = zutVonTermin(t.ID).filter((z) => ['verschoben', 'verpasst'].indexOf(z.Ergebnis) < 0).length;
       if (!(await frage('Termin ' + t.Art + ' ' + lang(t.Beginn) + ' aus dem Katalog entfernen?' + (n ? ' ' + n + ' Zuteilung(en) bleiben bei den Personen erhalten.' : '')))) return;
       aendern('Termine', { ID: t.ID, Aktiv: 'nein' }); S.modal = null; toast('Entfernt.', 'Rückgängig', () => { aendern('Termine', { ID: t.ID, Aktiv: 'ja' }); render(); }); render();
     },
@@ -3384,7 +3474,8 @@
     'teilen-system': () => { textTeilen(document.getElementById('teilen-text').value); if (S.modal && S.modal.typ === 'zusagen') { erinnertVermerken(S.modal.id); render(); } },
     bestaetigen: (el) => { aendern('Anwesenheiten', { ID: el.dataset.wid, Bestaetigt_von: S.auth.ich.Name }); render(); },
     'alle-bestaetigen': (el) => {
-      D().Anwesenheiten.filter((w) => w.Abend_ID === el.dataset.id && w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von).forEach((w) => aendern('Anwesenheiten', { ID: w.ID, Bestaetigt_von: S.auth.ich.Name }));
+      const offen = anwVonAbend(el.dataset.id).filter((w) => w.Quelle === 'QR-Check-in' && !w.Bestaetigt_von);
+      if (offen.length) aendernMehrere(offen.map((w) => ['Anwesenheiten', { ID: w.ID, Bestaetigt_von: S.auth.ich.Name }]));
       toast('Bestätigt.'); render();
     },
     'pdf-abend': (el) => {
@@ -3411,11 +3502,11 @@
       const c = document.getElementById('sig'); if (!c || !c._gezeichnet) return;
       el.disabled = true; el.textContent = 'Wird gesendet …';
       try {
-        const r = await api({ action: 'checkin', token: S.pub.token, personId: S.pub.personId, ziffern: S.pub.ziffern, dataUrl: signaturDaten(c) });
+        const r = await apiGeduldig({ action: 'checkin', token: S.pub.token, personId: S.pub.personId, ziffern: S.pub.ziffern, dataUrl: signaturDaten(c) });
         if (!r.ok) {
           if (['abgelaufen', 'abgeschlossen', 'ungueltig'].indexOf(r.fehler) >= 0) { S.pub.status = 'fehler'; S.pub.fehler = r.fehler; render(); }
           else if (r.ziffern) { S.pub.schritt = 'ziffern'; S.pub.zfFehler = r.fehler; S.pub.ziffern = ''; render(); }
-          else { toast(r.fehler); el.disabled = false; el.textContent = 'Absenden'; }
+          else { toast(r.meldung || r.fehler); el.disabled = false; el.textContent = 'Absenden'; }
           return;
         }
         if (S.pub.merken === false) localStorage.removeItem(LS_PUB);
@@ -3435,9 +3526,9 @@
       if (!P.antwort) { toast('Bitte „Ich komme“ oder „Ich komme nicht“ wählen.'); return; }
       P.senden = true; render();
       try {
-        const r = await api({ action: 'zusage', token: P.token, personId: P.personId, ziffern: P.ziffern, antwort: P.antwort, kommentar: P.kommentar });
+        const r = await apiGeduldig({ action: 'zusage', token: P.token, personId: P.personId, ziffern: P.ziffern, antwort: P.antwort, kommentar: P.kommentar });
         P.senden = false;
-        if (!r.ok) { if (['abgelaufen', 'ungueltig'].indexOf(r.fehler) >= 0) { P.status = 'fehler'; P.fehler = r.fehler; } else toast(r.fehler); render(); return; }
+        if (!r.ok) { if (['abgelaufen', 'ungueltig'].indexOf(r.fehler) >= 0) { P.status = 'fehler'; P.fehler = r.fehler; } else toast(r.meldung || r.fehler); render(); return; }
         speichere(LS_PUB, { id: P.personId, ziffern: P.ziffern });
         P.vorname = r.vorname; P.schritt = 'danke'; P.daten.meine = { antwort: P.antwort, kommentar: P.kommentar, zeitpunkt: jetztIso() }; render();
       } catch (e) { P.senden = false; toast('Keine Verbindung. Bitte erneut versuchen.'); render(); }
@@ -3832,7 +3923,9 @@ $app.addEventListener('submit', (e) => {
     S.auth = lade(LS.auth, null);
     if (m && !S.auth) S.einladung = m[1];
     else if (m && S.auth) { toast('Dieses Handy ist schon angemeldet.'); history.replaceState(null, '', location.pathname + '#/aktuell'); }
-    S.server = lade(LS.server, null);
+    S.server = normalisieren(lade(LS.server, null));
+    S.stand = lade(LS.stand, '');
+    S.vollAm = lade(LS.voll, 0);
     S.queue = lade(LS.queue, []);
     S.fehlerOps = lade(LS.fehler, []);
     S.letzterSync = lade(LS.sync, null);
@@ -3842,14 +3935,14 @@ $app.addEventListener('submit', (e) => {
     if (S.pub) { pubLaden(); }
     else render();
     if (S.auth && S.entsperrt && !S.pub) { S.startPruefung = true; abgleich(); neuInVersion(); }
-    setInterval(() => { if (S.auth && S.entsperrt && !document.hidden && !S.pub) abgleich(); }, 60000);
+    setInterval(() => { if (S.auth && S.entsperrt && !document.hidden && !S.pub) abgleich(); }, 30000); // seit 0.18.0 alle 30 s (kurze Antwort, wenn nichts neu ist)
     // Während eines Übungs öfter abgleichen, damit QR-Check-ins rasch auftauchen
     setInterval(() => {
       if (!S.auth || !S.entsperrt || document.hidden || S.pub || S.modal) return;
       const r = route();
       const a = r[0] === 'abend' && S.idx && S.idx.abend[r[1]];
       if (a && a.Datum === heute() && !a.Abgeschlossen_am) abgleich();
-    }, 20000);
+    }, 15000);
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
       // Tipp auf eine Benachrichtigung: zur passenden Seite springen
