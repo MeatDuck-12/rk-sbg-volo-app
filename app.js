@@ -4,9 +4,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.18.0';
+  const APP_VERSION = '0.19.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.19.0', datum: '2026-12-12', punkte: [
+      'Aufgaben in Reitern: Unter den Zählern „für mich · vergeben · alle offen · erledigt“ liegen die Reiter „Übung“ und „Allgemein“. Die Zahl im Reiter zeigt, wie viele Aufgaben der gewählten Sicht dort liegen – so bleibt die Liste kurz.',
+      '„Übung“ sind Aufgaben, die zu einer Übung gehören, „Allgemein“ alle anderen. Ein roter Kreis am Reiter zeigt überfällige Aufgaben.',
+      'Die App merkt sich Zähler und Reiter. Liegt in einem anderen Reiter etwas Überfälliges, öffnet sie beim nächsten Mal diesen.',
+      '„+ Aufgabe“ im Reiter „Übung“ schlägt die nächste Übung gleich vor.',
+    ] },
     { v: '0.18.0', datum: '2026-12-11', punkte: [
       'Deutlich schnellerer Abgleich: Hat sich nichts geändert, ist er in einem Augenblick fertig. Nach einer Änderung kommt alles mit einer einzigen Anfrage zurück, und die App öffnet sich ohne Warten.',
       'Änderungen der anderen siehst du schneller: Die App gleicht alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden.',
@@ -167,7 +173,7 @@
   const S = {
     server: null, daten: null, idx: null, queue: [], fehlerOps: [], auth: null, online: navigator.onLine,
     syncing: false, letzterSync: null, syncFehler: '', entsperrt: false, modal: null, toastText: '',
-    filter: { ausb: false, int: false, offen: false, suche: '' }, akt: null, aktAlle: false, monat: '', stdPerson: '', aufgabenTab: 'meine',
+    filter: { ausb: false, int: false, offen: false, suche: '' }, akt: null, aktAlle: false, monat: '', stdPerson: '', aufgabenTab: lade('volo.aufg.sicht', 'meine'), aufgBereich: lade('volo.aufg.reiter', 'uebung'), aufgEinstieg: true,
     histJahr: '', histWh: false, verlaufFilter: '', pinEingabe: '', pinErst: '', pinFehler: 0, einladung: '', pub: null,
   };
   const STATUS_TEXT = { offen: 'Offen', angemeldet: 'Angemeldet', teilgenommen: 'Teilgenommen', bestanden: 'Bestanden', 'nicht bestanden': 'Nicht bestanden', verpasst: 'Verpasst', verschoben: 'Verschoben' };
@@ -1695,25 +1701,47 @@
   }
 
   // ── Aufgaben ────────────────────────────────────────────────
+  // Seit 0.19.0: Aufgaben in Reitern. Übung = gehört zu einer Übung, Feedback = aus dem Feedback nach der Prüfung (ab 1.0.0), Allgemein = alles andere
+  const AUFG_REITER = [['uebung', 'Übung'], ['feedback', 'Feedback'], ['allgemein', 'Allgemein']];
+  function aufgBereich(a) { return /^feedback:/.test(String(a.Herkunft || '')) ? 'feedback' : a.Abend_ID ? 'uebung' : 'allgemein'; }
+  function aufgUeber(a) { return !a.Erledigt_am && a.Faellig_am && a.Faellig_am < heute(); }
   function seiteAufgaben() {
+    const ich = S.auth.ich.ID;
+    const SICHT = { meine: (a) => a.An_Nutzer === ich && !a.Erledigt_am, vergeben: (a) => a.Von_Nutzer === ich && a.An_Nutzer !== ich && !a.Erledigt_am, offen: (a) => !a.Erledigt_am, erledigt: (a) => !!a.Erledigt_am };
+    if (!SICHT[S.aufgabenTab]) S.aufgabenTab = 'meine';
     const tab = S.aufgabenTab;
     const alle = D().Aufgaben;
-    const zahl3 = { meine: alle.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am).length, vergeben: alle.filter((a) => a.Von_Nutzer === S.auth.ich.ID && a.An_Nutzer !== S.auth.ich.ID && !a.Erledigt_am).length, offen: alle.filter((a) => !a.Erledigt_am).length };
-    let liste = alle.slice();
-    if (tab === 'meine') liste = liste.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am);
-    else if (tab === 'vergeben') liste = liste.filter((a) => a.Von_Nutzer === S.auth.ich.ID && a.An_Nutzer !== S.auth.ich.ID && !a.Erledigt_am);
-    else if (tab === 'offen') liste = liste.filter((a) => !a.Erledigt_am);
-    else liste = liste.filter((a) => a.Erledigt_am);
-    liste.sort((a, b) => tab === 'erledigt' ? String(b.Erledigt_am).localeCompare(String(a.Erledigt_am)) : String(a.Faellig_am || '9').localeCompare(String(b.Faellig_am || '9')));
-    const meinUeber = alle.filter((a) => a.An_Nutzer === S.auth.ich.ID && !a.Erledigt_am && a.Faellig_am && a.Faellig_am < heute()).length;
-    let h = kopf('Aufgaben', 'im Team', { hilfe: 'aufgaben' }) + '<main class="inhalt"><div class="zaehler vier" role="tablist">' +
-      [['meine', 'für mich', zahl3.meine, zahl3.meine ? (meinUeber ? 'miss' : 'due') : 'open'], ['vergeben', 'vergeben', zahl3.vergeben, 'reg'], ['offen', 'alle offen', zahl3.offen, 'open'], ['erledigt', 'erledigt', alle.filter((a) => a.Erledigt_am).length, 'ok']].map((t) =>
-        '<button role="tab" aria-selected="' + (tab === t[0]) + '" class="z-' + t[3] + (tab === t[0] ? ' an' : '') + '" data-act="aufg-tab" data-t="' + t[0] + '"><b>' + t[2] + '</b> ' + t[1] + '</button>').join('') + '</div>' +
-      (meinUeber && tab === 'meine' ? '<div class="klein t-miss" style="font-weight:600">' + meinUeber + ' davon überfällig</div>' : '');
-    if (!liste.length) h += '<div class="leer">' + (tab === 'meine' ? 'Nichts zu tun.' : 'Keine Aufgaben.') + (kannSchreiben('aufgaben') ? ' <button class="knopf klein-k" data-act="aufgabe-neu">Aufgabe anlegen</button>' : '') + '</div>';
-    const ueber = liste.filter((a) => !a.Erledigt_am && a.Faellig_am && a.Faellig_am < heute());
-    if (ueber.length && tab !== 'erledigt') h += '<div class="abschnitt t-miss">Überfällig · ' + ueber.length + '</div>' + ueber.map(aufgabeZeile).join('') + '<div class="abschnitt">Offen</div>';
+    const inSicht = alle.filter(SICHT[tab]);
+    // Reiter „Feedback“ nur, wenn es solche Aufgaben gibt (kommt mit 1.0.0)
+    const reiter = AUFG_REITER.filter((r) => r[0] !== 'feedback' || alle.some((a) => aufgBereich(a) === 'feedback'));
+    if (!reiter.some((r) => r[0] === S.aufgBereich)) S.aufgBereich = 'uebung';
+    const ueberIn = (b) => (tab === 'erledigt' ? 0 : inSicht.filter((a) => aufgBereich(a) === b && aufgUeber(a)).length);
+    if (S.aufgEinstieg) { // beim Öffnen: liegt nur in einem anderen Reiter etwas Überfälliges, diesen zeigen
+      S.aufgEinstieg = false;
+      if (!ueberIn(S.aufgBereich)) { const r = reiter.find((x) => ueberIn(x[0])); if (r) S.aufgBereich = r[0]; }
+    }
+    const bereich = S.aufgBereich;
+    const zahl = (k) => alle.filter(SICHT[k]).length;
+    const meinUeber = alle.filter((a) => a.An_Nutzer === ich && aufgUeber(a)).length;
+    let h = kopf('Aufgaben', 'im Team', { hilfe: 'aufgaben' }) + '<main class="inhalt"><div class="zaehler vier" role="group" aria-label="Wessen Aufgaben">' +
+      [['meine', 'für mich', zahl('meine') ? (meinUeber ? 'miss' : 'due') : 'open'], ['vergeben', 'vergeben', 'reg'], ['offen', 'alle offen', 'open'], ['erledigt', 'erledigt', 'ok']].map((t) =>
+        '<button aria-pressed="' + (tab === t[0]) + '" class="z-' + t[2] + (tab === t[0] ? ' an' : '') + '" data-act="aufg-tab" data-t="' + t[0] + '"><b>' + zahl(t[0]) + '</b> ' + t[1] + '</button>').join('') + '</div>';
+    h += '<div class="reiter-wrap"><div class="reiter" role="tablist">' + reiter.map((r) => {
+      const n = inSicht.filter((a) => aufgBereich(a) === r[0]).length, u = ueberIn(r[0]);
+      return '<button role="tab" aria-selected="' + (bereich === r[0]) + '" class="reiter-t' + (bereich === r[0] ? ' an' : '') + '" data-act="aufg-reiter" data-b="' + r[0] + '"><span class="reiter-name">' + r[1] + '</span>' +
+        '<span class="reiter-zahl"><span class="reiter-n">(' + n + ')</span>' + (u ? '<span class="reiter-ueber" aria-label="' + u + ' überfällig">' + u + '</span>' : '') + '</span></button>';
+    }).join('') + '</div><div class="reiter-flaeche" role="tabpanel">';
+    const liste = inSicht.filter((a) => aufgBereich(a) === bereich)
+      .sort((a, b) => tab === 'erledigt' ? String(b.Erledigt_am).localeCompare(String(a.Erledigt_am)) : String(a.Faellig_am || '9').localeCompare(String(b.Faellig_am || '9')));
+    if (!liste.length) {
+      const was = { uebung: 'zu Übungen', feedback: 'aus dem Feedback', allgemein: 'unter „Allgemein“' }[bereich];
+      h += '<div class="leer">' + (tab === 'erledigt' ? 'Noch nichts erledigt ' + was + '.' : tab === 'meine' ? 'Für dich nichts zu tun ' + was + '.' : 'Keine offenen Aufgaben ' + was + '.') +
+        (kannSchreiben('aufgaben') && tab !== 'erledigt' ? ' <button class="knopf klein-k" data-act="aufgabe-neu">Aufgabe anlegen</button>' : '') + '</div>';
+    }
+    const ueber = liste.filter(aufgUeber);
+    if (ueber.length && tab !== 'erledigt') h += '<div class="abschnitt t-miss">Überfällig · ' + ueber.length + '</div>' + ueber.map(aufgabeZeile).join('') + (ueber.length < liste.length ? '<div class="abschnitt">Offen</div>' : '');
     liste.filter((a) => ueber.indexOf(a) < 0).forEach((a) => { h += aufgabeZeile(a); });
+    h += '</div></div>';
     return h + '</main>' + (kannSchreiben('aufgaben') ? '<button class="fab" data-act="aufgabe-neu">' + ICON.plus + 'Aufgabe</button>' : '') + leiste('aufgaben');
   }
 
@@ -2299,7 +2327,8 @@
     ['Aufgaben', [
       ['Verteilen', '„+ Aufgabe“: was, für wen (Auswahlliste, du stehst ganz oben), bis wann, optional zu welcher Übung. Jeder kann jedem eine Aufgabe geben.'],
       ['Excel-Datei', 'Unten in der Statistik: „Stunden als Excel-Datei (CSV)“ – alle Einträge des gewählten Jahres (und der gewählten Person) mit Datum, Art und Stunden.'],
-      ['Übersicht', 'Oben die Zähler „für mich · vergeben · alle offen · erledigt“. Text antippen = bearbeiten, Kästchen = erledigt (mit „Rückgängig“). Neue Aufgaben werden beim Start und per Benachrichtigung gemeldet.']]],
+      ['Übersicht', 'Oben die Zähler „für mich · vergeben · alle offen · erledigt“: Sie zeigen, wessen Aufgaben du siehst, und zählen über alle Reiter. Text antippen = bearbeiten, Kästchen = erledigt (mit „Rückgängig“). Neue Aufgaben werden beim Start und per Benachrichtigung gemeldet.'],
+      ['Reiter', 'Darunter die Reiter „Übung“ (Aufgaben, die zu einer Übung gehören) und „Allgemein“ (alle anderen). Die Zahl in Klammern zeigt, wie viele Aufgaben der gewählten Sicht im Reiter liegen. Ein roter Kreis zählt überfällige. Die App merkt sich Zähler und Reiter; liegt beim Öffnen nur in einem anderen Reiter etwas Überfälliges, zeigt sie diesen. „+ Aufgabe“ im Reiter „Übung“ schlägt die nächste Übung vor. Ab Version 1.0.0 kommt der Reiter „Feedback“ dazu.']]],
     ['Mehr', [
       ['Aufbau', '„Mehr“ unten rechts ist in Bereiche gegliedert: Mein Gerät, Dokumente, Übungen, Erinnerungen, Vorlagen & Kataloge, Auswertungen, Team (Admin) und Hilfe. „Dokumente“ führt direkt zur Liste, die anderen Bereiche öffnen ein eigenes Untermenü.'],
       ['Benachrichtigungen', 'Unter „Mein Gerät“ schaltest du sie für dieses Handy ein. „Test senden“ prüft die Zustellung. Unter „Erinnerungen“ legt der Admin die Uhrzeit der Morgen-Zusammenfassung fest und welche Rolle (Admin, Übungsleiter, Support) woran erinnert wird; die anderen sehen dort, was sie bekommen.'],
@@ -2571,7 +2600,7 @@
         return fenster(au ? 'Aufgabe bearbeiten' : 'Neue Aufgabe', '<form data-form="aufgabe" style="display:flex;flex-direction:column;gap:0.75rem">' + feld('Was ist zu tun?', 'Titel', au ? au.Titel : '', 'text', 'required') +
           auswahlFeld('Für wen?', 'An_Nutzer', fuerWenOptionen(an), an) +
           feld('Bis wann? (optional)', 'Faellig_am', au ? au.Faellig_am : (kommend[0] ? kommend[0].Datum : ''), 'date') +
-          auswahlFeld('Gehört zu (optional)', 'Abend_ID', [['', '–']].concat(kommend.map((a) => [a.ID, 'Übung ' + wochentag(a.Datum) + ' ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : '')])), au ? au.Abend_ID : '') +
+          auswahlFeld('Gehört zu (optional)', 'Abend_ID', [['', '–']].concat(kommend.map((a) => [a.ID, 'Übung ' + wochentag(a.Datum) + ' ' + kurz(a.Datum) + (a.Thema ? ' · ' + a.Thema : '')])), au ? au.Abend_ID : (m.bereich === 'uebung' && kommend[0] ? kommend[0].ID : '')) +
           '<label class="feld">Notiz (optional)<textarea name="Beschreibung">' + esc(au ? au.Beschreibung : '') + '</textarea></label>' +
           (au ? '<div class="klein">Angelegt von ' + esc(nutzerName(au.Von_Nutzer)) + (au.Angelegt_am ? ' am ' + lang(au.Angelegt_am) : '') + '</div>' : '') +
           '<button class="knopf haupt breit" type="submit">' + (au ? 'Speichern' : 'Aufgabe zuweisen') + '</button>' +
@@ -3311,7 +3340,7 @@
     },
     'taet-neu': () => { S.modal = { typ: 'taet' }; render(); },
     'taet-bearbeiten': (el) => { S.modal = { typ: 'taet', id: el.dataset.id }; render(); },
-    'aufgabe-neu': () => { S.modal = { typ: 'aufgabe' }; render(); },
+    'aufgabe-neu': () => { S.modal = { typ: 'aufgabe', bereich: location.hash.indexOf('#/aufgaben') === 0 ? S.aufgBereich : '' }; render(); },
     'aufgabe-erledigt': (el) => {
       const a = D().Aufgaben.find((x) => x.ID === el.dataset.id);
       if (!a) return;
@@ -3322,7 +3351,8 @@
       if (!war) toast('Erledigt.', 'Rückgängig', () => { aendern('Aufgaben', { ID: a.ID, Erledigt_am: '', Erledigt_von: '' }); render(); });
     },
     'aufgabe-bearbeiten': (el) => { S.modal = { typ: 'aufgabe', id: el.dataset.id }; render(); },
-    'aufg-tab': (el) => { S.aufgabenTab = el.dataset.t; render(); },
+    'aufg-tab': (el) => { S.aufgabenTab = el.dataset.t; speichere('volo.aufg.sicht', S.aufgabenTab); render(); },
+    'aufg-reiter': (el) => { S.aufgBereich = el.dataset.b; speichere('volo.aufg.reiter', S.aufgBereich); render(); },
     'hist-jahr': (el) => { S.histJahr = el.dataset.j; render(); },
     'hist-wh': () => { S.histWh = !S.histWh; render(); },
     zuruecksetzen: async (el) => {
@@ -3653,6 +3683,7 @@
         row.ID = S.modal.id; aendern('Aufgaben', row); toast('Aufgabe geändert.');
       } else {
         row.ID = uid('AU'); row.Von_Nutzer = S.auth.ich.ID; aendern('Aufgaben', row);
+        if (S.modal.bereich) { S.aufgBereich = aufgBereich(row); speichere('volo.aufg.reiter', S.aufgBereich); } // neue Aufgabe im passenden Reiter zeigen
         toast(row.An_Nutzer === S.auth.ich.ID ? 'Aufgabe angelegt.' : 'Aufgabe an ' + nutzerName(row.An_Nutzer) + ' vergeben.');
       }
     },
@@ -3814,6 +3845,7 @@ $app.addEventListener('submit', (e) => {
   document.addEventListener('click', (e) => { const l = e.target.closest && e.target.closest('a[href^="#/"]'); if (l && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, true);
   window.addEventListener('hashchange', () => {
     if (S.abendAuswahl && !/^#\/abend\/?$/.test(location.hash)) S.abendAuswahl = null;
+    if (/^#\/aufgaben/.test(location.hash)) S.aufgEinstieg = true;
     const pb = pubAus(location.hash);
     if (pb) { S.pub = pb; S.modal = null; pubLaden(); return; }
     const ein = location.hash.match(/einladung=([a-z0-9]+)/i);
