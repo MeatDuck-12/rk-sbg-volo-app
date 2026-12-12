@@ -496,3 +496,11 @@ details.aufklapp > summary.abschnitt { min-height: 2.75rem; }
   .reiter-flaeche > .karte:has(> .pill)::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
 }
 @media (max-width: 400px) { html.schrift-2 .zaehler.vier, html.schrift-3 .zaehler.vier { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 0.20.0 Dokumente: Untergruppen (Ordner im Ordner) mit rotem Streifen; nur die erste Ebene leicht eingerückt, damit Namen Platz haben */
+details.doku-unter { margin: 0 0 0.4rem 0.5rem; border-radius: 0; border-left: 3px solid #F4CCD1; background: var(--weiss); }
+details.doku-unter details.doku-unter { margin-left: 0; border-left-color: #E8949F; }
+details.doku-unter > summary { min-height: 2.75rem; padding: 0.55rem 0.6rem; font-size: 0.98rem; }
+details.doku-gruppe > .doku-zeile + details.doku-unter { margin-top: 0.4rem; }
+details.doku-unter > .doku-zeile .doku-oeffnen { padding-left: 0.5rem; gap: 0.5rem; }
+details.doku-unter .doku-senden { margin-right: 0; width: 2.75rem; }

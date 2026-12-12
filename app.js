@@ -4,9 +4,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.19.0';
+  const APP_VERSION = '0.20.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.20.0', datum: '2026-12-12', punkte: [
+      'Dokumente nach Ordnern: Jeder Ordner in Google Drive unter „Dokumente“ ist eine Gruppe, Ordner darin sind Untergruppen. Legt der Admin einen neuen Ordner an, erscheint er automatisch (nach „Liste aktualisieren“).',
+      'Gruppen stehen alphabetisch. Eine Nummer vorne im Ordnernamen („1 Vorlagen“) legt die Reihenfolge fest – die App blendet sie aus. Leere Ordner erscheinen erst mit einer PDF.',
+      'Unterschriften werden nicht mehr dauerhaft gespeichert: Beim Abschließen legt die App die Anwesenheitsliste als PDF in Drive ab, in der Nacht kommen die einzelnen Unterschrift-Bilder in den Papierkorb. Die PDF bleibt.',
+      '„PDF teilen“ schickt genau diese abgelegte Liste. Wird eine Übung danach wieder geöffnet und jemand nachgetragen, bekommt die Liste eine Seite „Nachtrag“.',
+    ] },
     { v: '0.19.0', datum: '2026-12-12', punkte: [
       'Aufgaben in Reitern: Unter den Zählern „für mich · vergeben · alle offen · erledigt“ liegen die Reiter „Übung“ und „Allgemein“. Die Zahl im Reiter zeigt, wie viele Aufgaben der gewählten Sicht dort liegen – so bleibt die Liste kurz.',
       '„Übung“ sind Aufgaben, die zu einer Übung gehören, „Allgemein“ alle anderen. Ein roter Kreis am Reiter zeigt überfällige Aufgaben.',
@@ -1614,6 +1620,7 @@
     }
     if (zu) {
       h += '<div class="karte ' + (a.Exportiert_am ? 'gruen' : 'gelb') + '"><div class="fett">Abgeschlossen am ' + lang(zu) + '</div><div class="klein">' + (a.Exportiert_am ? 'Anwesenheitsliste versendet am ' + lang(a.Exportiert_am) + (a.Exportiert_von ? ' von ' + esc(a.Exportiert_von) : '') : 'Anwesenheitsliste noch nicht versendet') + '</div>' +
+        (a.Liste_Datei ? '<div class="klein">Liste als PDF in Drive abgelegt' + (a.Unterschriften_geloescht ? ' · Unterschrift-Bilder gelöscht' : ' · Unterschrift-Bilder werden heute Nacht gelöscht') + '</div>' : '') +
         (kannSchreiben('uebung') ? '<div class="knopfreihe"><button class="knopf haupt" data-act="pdf-abend" data-id="' + id + '">PDF teilen</button><button class="knopf" data-act="abend-oeffnen" data-id="' + id + '">Wieder öffnen</button></div>' + (a.Exportiert_am ? '<button class="dezent mini-link" data-act="versand-zurueck" data-id="' + id + '">Versand-Vermerk zurücknehmen</button>' : '') : '') + '</div>';
     }
     if (schreib && unbest.length) h += '<div class="hinweis-box">' + unbest.length + ' per QR-Code eingecheckt, bitte bestätigen. <button class="knopf haupt klein-k" data-act="alle-bestaetigen" data-id="' + id + '">Alle bestätigen</button></div>';
@@ -1815,7 +1822,7 @@
   }
   const MEHR_BEREICHE = [
     ['geraet', 'Mein Gerät', 'Benachrichtigungen, Schrift, Abgleich, PIN ändern, Abmelden', () => true],
-    ['dokumente', 'Dokumente', 'Vorlagen, Erstgespräch, Allgemein', () => true, '#/dokumente'],
+    ['dokumente', 'Dokumente', 'Ordner aus Google Drive', () => true, '#/dokumente'],
     ['uebungen', 'Übungen', 'Standardzeiten, Hinweis „nicht versendet“', () => kannSchreiben()],
     ['erinnern', 'Erinnerungen', 'Benachrichtigungen: wann und wer woran', () => PUSH_ROLLEN.indexOf(S.auth.ich.Rolle) >= 0],
     ['vorlagen', 'Vorlagen & Kataloge', 'Terminkatalog, Nachrichtenvorlagen', () => true],
@@ -2143,18 +2150,19 @@
   // ── Anleitungen & Dokumente (aus dem Drive-Ordner „Dokumente“) ──
   function dokuName(n) { return String(n).replace(/\.pdf$/i, '').replace(/_\d{8}$/, '').replace(/_+/g, ' ').replace(/Pr fung/, 'Prüfung').replace(/Kurs-Prüfung/, 'Kurs- & Prüfung').trim(); }
   function groesseText(b) { return b > 1048576 ? zahlText(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-  // Gruppen = Unterordner im Drive-Ordner „Dokumente“ (seit 0.13.0)
-  const DOKU_KAT = [['vorlagen', 'Vorlagen'], ['erstgespraech', 'Erstgespräch'], ['allgemein', 'Allgemein']];
-  const DOKU_LS = 'volo.doku.liste2';
-  async function dokuListeLaden() {
-    S.doku = S.doku || { liste: lade(DOKU_LS, null) };
+  // Seit 0.20.0: Gruppen = Ordner im Drive-Ordner „Dokumente“, Untergruppen = Ordner darin (kommen fertig von der Schnittstelle)
+  const DOKU_LS = 'volo.doku.liste3';
+  function dokuLokal() { const v = lade(DOKU_LS, null); return v && Array.isArray(v.dokumente) && Array.isArray(v.kategorien) ? v : null; }
+  function dokuStart() { const v = dokuLokal(); S.doku = { daten: v, liste: v ? v.dokumente : null }; }
+  async function dokuListeLaden(frisch) {
+    if (!S.doku) dokuStart();
     if (!navigator.onLine) return;
     S.doku.laedt = true;
     try {
-      const r = await api({ action: 'dokumente_liste', key: S.auth.key });
+      const r = await api({ action: 'dokumente_liste', key: S.auth.key, frisch: !!frisch });
       if (!r.ok) throw new Error(r.fehler);
       if (!Array.isArray(r.kategorien)) throw new Error('Die Schnittstelle ist noch nicht auf Version 0.13.0. Bitte neu bereitstellen.');
-      S.doku.liste = r.dokumente; S.doku.fehler = ''; speichere(DOKU_LS, r.dokumente);
+      S.doku.daten = { kategorien: r.kategorien, dokumente: r.dokumente }; S.doku.liste = r.dokumente; S.doku.fehler = ''; speichere(DOKU_LS, S.doku.daten);
     } catch (e) { S.doku.fehler = e.message || String(e); }
     S.doku.laedt = false;
     if (route()[0] === 'dokumente' && !S.modal) render();
@@ -2173,23 +2181,33 @@
     return new File([blob], r.name || d.name, { type: blob.type });
   }
   function seiteDokumente() {
-    if (!S.doku) { S.doku = { liste: lade(DOKU_LS, null) }; dokuListeLaden(); }
+    if (!S.doku) { dokuStart(); dokuListeLaden(); }
     const D2 = S.doku;
     let h = kopf('Dokumente', 'Mehr', { zurueck: '#/mehr', hilfe: 'dokumente' }) + '<main class="inhalt">';
     h += '<div class="klein">Antippen zum Ansehen, Pfeil rechts zum Senden (z. B. WhatsApp, E-Mail). Einmal geöffnet, geht es auch ohne Internet.</div>';
     if (D2.fehler) h += '<div class="hinweis-box">Liste konnte nicht geladen werden: ' + esc(D2.fehler) + '</div>';
-    if (!D2.liste) h += '<div class="leer">' + (D2.laedt || navigator.onLine ? 'Wird geladen …' : 'Für die erste Anzeige braucht es Internet.') + '</div>';
-    else DOKU_KAT.forEach((k, n) => {
-      const liste = D2.liste.filter((d) => d.kat === k[0]);
-      const offen = lade('volo.doku.auf.' + k[0], n === 2);
-      h += '<details class="anl doku-gruppe" data-merk="volo.doku.auf.' + k[0] + '"' + (offen ? ' open' : '') + '><summary>' + esc(k[1]) + '<span class="klein doku-zahl">' + liste.length + '</span></summary>' +
-        (liste.length ? liste.map((d) => '<div class="doku-zeile"><button class="text-knopf doku-oeffnen" data-act="doku-ansehen" data-id="' + esc(d.id) + '"><span class="doku-icon klein-icon" aria-hidden="true">PDF</span>' +
-          '<span class="wachsen"><span class="doku-name">' + esc(dokuName(d.name)) + '</span><span class="klein">' + esc(zeitstempel(d.geaendert).slice(0, 10)) + ' · ' + groesseText(d.groesse) + '</span></span></button>' +
-          '<button class="doku-senden" data-act="doku-senden" data-id="' + esc(d.id) + '" aria-label="' + esc(dokuName(d.name)) + ' senden">' + ICON.teilen + '</button></div>').join('')
-          : '<div class="doku-leer klein">Noch keine Dokumente in dieser Gruppe.</div>') + '</details>';
-    });
-    if (istAdmin()) h += '<div class="info-box"><b>Dokumente austauschen (nur für Admin sichtbar):</b> In Google Drive im Ordner „RK-SBG_Volo-App“ → „Dokumente“ die PDF in den passenden Unterordner legen: „Vorlagen“, „Erstgespräch“ oder „Allgemein“. Andere Dateien als PDF zeigt die App nicht.</div>';
-    if (D2.liste && navigator.onLine) h += '<button class="dezent" data-act="doku-neu">Liste aktualisieren</button>';
+    if (!D2.daten) h += '<div class="leer">' + (D2.laedt || navigator.onLine ? 'Wird geladen …' : 'Für die erste Anzeige braucht es Internet.') + '</div>';
+    else {
+      // Baum aus den Ordnern: Untergruppen stecken in ihrer Gruppe, Zahl = alle PDFs darin (auch in Untergruppen); leere Ordner nicht
+      const kinder = {}, inOrdner = {};
+      D2.daten.kategorien.forEach((k) => { (kinder[k.eltern || ''] = kinder[k.eltern || ''] || []).push(k); });
+      D2.daten.dokumente.forEach((d) => { (inOrdner[d.kat] = inOrdner[d.kat] || []).push(d); });
+      const anzahl = (k) => (inOrdner[k.id] || []).length + (kinder[k.id] || []).reduce((s, u) => s + anzahl(u), 0);
+      const zeile = (d) => '<div class="doku-zeile"><button class="text-knopf doku-oeffnen" data-act="doku-ansehen" data-id="' + esc(d.id) + '"><span class="doku-icon klein-icon" aria-hidden="true">PDF</span>' +
+        '<span class="wachsen"><span class="doku-name">' + esc(dokuName(d.name)) + '</span><span class="klein">' + esc(zeitstempel(d.geaendert).slice(0, 10)) + ' · ' + groesseText(d.groesse) + '</span></span></button>' +
+        '<button class="doku-senden" data-act="doku-senden" data-id="' + esc(d.id) + '" aria-label="' + esc(dokuName(d.name)) + ' senden">' + ICON.teilen + '</button></div>';
+      const gruppe = (k, tiefe) => {
+        const n = anzahl(k);
+        if (!n) return '';
+        const key = 'volo.doku.auf.' + k.id;
+        return '<details class="anl doku-gruppe' + (tiefe ? ' doku-unter' : '') + '" data-merk="' + esc(key) + '"' + (lade(key, !tiefe && /^allgemein$/i.test(k.name)) ? ' open' : '') + '><summary>' + esc(k.name) + '<span class="klein doku-zahl">' + n + '</span></summary>' +
+          (inOrdner[k.id] || []).map(zeile).join('') + (kinder[k.id] || []).map((u) => gruppe(u, tiefe + 1)).join('') + '</details>';
+      };
+      const alle = (kinder[''] || []).map((k) => gruppe(k, 0)).join('');
+      h += alle || '<div class="leer">Noch keine Dokumente.' + (istAdmin() ? ' Lege in Google Drive unter „Dokumente“ einen Ordner an und lade eine PDF hinein.' : '') + '</div>';
+    }
+    if (istAdmin()) h += '<div class="info-box"><b>Dokumente austauschen (nur für Admin sichtbar):</b> In Google Drive im Ordner „RK-SBG_Volo-App“ → „Dokumente“ die PDF in einen Ordner legen. Jeder Ordner ist hier eine Gruppe, Ordner darin sind Untergruppen – ein neuer Ordner erscheint nach „Liste aktualisieren“. Reihenfolge: alphabetisch, oder mit Nummer vorne („1 Vorlagen“), die Nummer blendet die App aus. Nur PDFs werden gezeigt, leere Ordner erst mit einer PDF.</div>';
+    if (D2.daten && navigator.onLine) h += '<button class="dezent" data-act="doku-neu">Liste aktualisieren</button>';
     return h + '</main>' + leiste('mehr');
   }
 
@@ -2316,7 +2334,8 @@
       ['Namen beim Check-in', 'Beim QR-Check-in stehen die Namen in drei Gruppen zum Auf- und Zuklappen: „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Im Zusage-Link selbst wählen Volontäre ihren Namen aus einer Auswahlliste, sortiert nach Vorname.'],
       ['Anwesenheitsliste (PDF)', 'In der Liste stehen alle, die da waren: zuerst der Kursleiter (steht auch oben im Kopf), dann das Team der Übung, dann die Volontäre mit Unterschrift. So sieht auch die Dienstplanung sofort, wer teilgenommen hat.'],
       ['Manuell eintragen', 'Person antippen = anwesend, danach unterschreibt sie mit dem Finger auf deinem Handy. Das Uhr-Symbol setzt eine abweichende Zeit.'],
-      ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. Steht außer dem Kursleiter noch jemand im Team, fragt die App, wer wirklich da war – nur diese kommen auf die Liste und bekommen die Stunden. „PDF teilen“ erstellt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
+      ['Abschließen und PDF', 'Erst wenn alle unterschrieben haben und bestätigt sind, lässt sich die Übung abschließen. Steht außer dem Kursleiter noch jemand im Team, fragt die App, wer wirklich da war – nur diese kommen auf die Liste und bekommen die Stunden. „PDF teilen“ schickt die Anwesenheitsliste mit Unterschriften – über „Teilen“ Outlook wählen. Danach „versendet“ bestätigen.'],
+      ['Unterschriften und Ablage', 'Beim Abschließen legt die App die Anwesenheitsliste als PDF in Google Drive ab („Exporte“). In der Nacht kommen die einzelnen Unterschrift-Bilder in den Papierkorb – die PDF mit allen Unterschriften bleibt, und „PDF teilen“ schickt genau diese. Wird eine Übung nicht abgeschlossen, passiert das nach 3 Tagen. Wer nach dem Löschen über „Wieder öffnen“ dazukommt oder entfernt wird, steht nach dem Abschließen auf einer eigenen Seite „Nachtrag“ der Liste (mit „Nachtrag vom … , Name“); das dauert 1–2 Minuten.'],
       ['Wieder öffnen', 'Eine abgeschlossene Übung öffnest du über die Karte unter „Heute“ („Ansehen“) oder unter „Vergangen“. „Vergangen“ lässt sich auf- und zuklappen, mit Jahresfilter und „Weitere anzeigen“. Dort öffnet „Wieder öffnen“ sie erneut, um Anwesenheit nachzutragen. Danach wieder abschließen und neu versenden. „Versand-Vermerk zurücknehmen“ macht ein versehentliches „Ja, versendet“ rückgängig.'],
       ['Anwesenheitsverlauf', 'Wer bei den letzten 10 Übungen da war, Quote und Trend. Export als Tabelle.']]],
     ['Stunden', [
@@ -2339,7 +2358,7 @@
       ['Nutzerkonten (Admin)', 'Einladen, weiteres Gerät hinzufügen, sperren. Rollen: Admin (alles plus Nutzer), Übungsleiter (alles), Support (Übungen, Anwesenheit, Aufgaben, eigene Stunden), Hospitant (nur ansehen), Ortsstellenleitung (ansehen plus Bericht). „Rolle ändern“ weist eine andere Rolle zu.'],
       ['Namen der Nutzer', 'Neue Nutzer immer mit Vor- und Nachname. „Name ändern“ korrigiert einen Namen – auch als Kursleiter in bisherigen Übungen. Gleiche Namen sind nicht erlaubt.'],
       ['Bericht', 'Mehr → Auswertungen → Bericht zeigt für ein Jahr Volontäre, Kurse, Prüfungen, Übungen und die Stunden des Teams. „Als PDF teilen“ schickt ihn z. B. an die Ortsstellenleitung. Sichtbar für Admin, Übungsleiter und Ortsstellenleitung.'],
-      ['Dokumente', 'Mehr → Dokumente: drei einklappbare Gruppen – Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Zeile antippen zeigt das PDF direkt in der App (mit + und − zoomen), der Pfeil rechts sendet es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys. Welche Gruppen offen sind, merkt sich das Handy.'],
+      ['Dokumente', 'Mehr → Dokumente: einklappbare Gruppen, eine je Ordner in Google Drive unter „Dokumente“, mit Untergruppen für Ordner darin (neuer Ordner = neue Gruppe nach „Liste aktualisieren“; Nummer vorne im Ordnernamen legt die Reihenfolge fest). Zeile antippen zeigt das PDF direkt in der App (mit + und − zoomen), der Pfeil rechts sendet es weiter, „Im PDF-Reader öffnen“ nutzt das Programm des Handys. Welche Gruppen offen sind, merkt sich das Handy.'],
       ['Hilfe und Versionen', 'Das „?“ oben rechts öffnet in jedem Bereich das passende Kapitel dieser Anleitung. Unter „Versionen“ stehen alle Neuerungen.'],
       ['Einführung', '„Kurze Einführung“ zeigt nochmal, was deine Rolle in der App tun kann.'],
       ['Schrift und Gerät', 'Drei Schriftgrößen. „Dieses Gerät abmelden“ löscht die App-Daten am Handy, danach braucht es eine neue Einladung.'],
@@ -2709,7 +2728,7 @@
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
     person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
-    abend: [['Gruppen nach Zusage', 'Die Namen stehen in „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Antippen öffnet oder schließt eine Gruppe, rechts steht die Anzahl.'], ['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
+    abend: [['Gruppen nach Zusage', 'Die Namen stehen in „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Antippen öffnet oder schließt eine Gruppe, rechts steht die Anzahl.'], ['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin. Beim Abschließen wird es in Drive abgelegt; die einzelnen Unterschrift-Bilder werden in der Nacht gelöscht, das PDF bleibt.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
       ['QR-Code', 'Bei der Übung zeigst du den QR-Code. Volontäre scannen ihn, wählen ihren Namen, bestätigen mit den letzten 3 Handyziffern und unterschreiben am eigenen Handy. Du bestätigst sie danach in der Liste. Der Code gilt ab 1 Stunde vor Beginn bis 1 Stunde nach Ende.'],
       ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen. Dabei fragt die App, wer vom Team wirklich da war.'], ['Vergangen', 'Unter „Vergangen“ stehen alle früheren Übungen: auf- und zuklappbar, mit Jahresfilter und „Weitere anzeigen“. Antippen öffnet die Übung, auch eine abgeschlossene.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
@@ -2721,7 +2740,7 @@
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
     termine: [['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit fixem Anmeldeschluss. Aus diesem Katalog werden Termine den Volontären zugeteilt.'], ['Bearbeiten', 'Tippe einen Termin an, um Datum, Anmeldeschluss oder Ort zu ändern. Die Änderung gilt für alle zugeteilten Personen. „Aus dem Katalog entfernen“ blendet ihn aus, bestehende Zuteilungen bleiben.']],
     nutzer: [['Einladen', 'Für eine neue Person oder ein neues Handy erstellst du eine Einladung. Der Link gilt 48 Stunden und nur einmal. Die Person öffnet ihn am Handy und legt eine PIN fest.'], ['Sperren', 'Ein verlorenes Handy oder jemand, der das Team verlässt: „Sperren“ trennt sofort alle Geräte dieser Person.'], ['Löschen', '„Nutzer löschen“ entfernt das Konto ganz. Hat die Person schon Stunden oder Aufgaben, bleibt ihr Name in Nachweisen und Statistik erhalten; zur Auswahl steht sie nirgends mehr.']],
-    dokumente: [['Dokumente', 'Drei Gruppen: Vorlagen, Erstgespräch und Allgemein (Leitfaden, Anleitungen). Tippe auf eine Gruppe, um sie auf- oder zuzuklappen – das Handy merkt sich das. Die Zahl zeigt, wie viele Dokumente drin sind.'], ['Ansehen und senden', 'Zeile antippen zeigt das PDF in der App. Der Pfeil rechts gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen', 'Der Admin legt die PDF in Google Drive unter „Dokumente“ in den passenden Unterordner (Vorlagen, Erstgespräch, Allgemein) – die App zeigt dann automatisch den neuen Stand. Nur PDFs werden angezeigt.']],
+    dokumente: [['Dokumente', 'Die Gruppen sind die Ordner in Google Drive unter „Dokumente“, Untergruppen die Ordner darin. Tippe auf eine Gruppe, um sie auf- oder zuzuklappen – das Handy merkt sich das. Die Zahl zeigt, wie viele Dokumente drin sind (mit Untergruppen).'], ['Ansehen und senden', 'Zeile antippen zeigt das PDF in der App. Der Pfeil rechts gibt es über WhatsApp, E-Mail usw. weiter. Einmal geöffnete Dokumente gehen auch offline.'], ['Austauschen und neue Gruppen', 'Der Admin legt die PDF in Google Drive unter „Dokumente“ in einen Ordner. Ein neuer Ordner wird zur neuen Gruppe, ein Ordner darin zur Untergruppe – nach „Liste aktualisieren“ ist er da. Reihenfolge alphabetisch; eine Nummer vorne („1 Vorlagen“) legt sie fest und wird nicht angezeigt. Nur PDFs werden angezeigt, leere Ordner erst mit einer PDF.']],
     mehr: [['Anleitung', 'Unter „Anleitung der App“ steht jede Funktion Schritt für Schritt, mit Suche.'], ['Benachrichtigungen', 'Einschalten gilt für dieses Gerät. Jeden Morgen kommt eine Zusammenfassung, wenn etwas ansteht: Fristen, Anmeldeschlüsse, Ergebnisse, Übung morgen/heute, nicht versendete Listen und Stunden am Monatsanfang. Neue Aufgaben für dich kommen sofort. Auf dem iPhone muss die App dafür über „Zum Home-Bildschirm“ installiert sein.'], ['Schriftgröße', 'Wenn dir die Schrift zu klein ist, stell hier „Groß“ oder „Sehr groß“ ein.'], ['PIN ändern', 'Aktuelle PIN eingeben, dann die neue zweimal. Gilt nur auf diesem Handy.'], ['Abmelden', 'Löscht die App-Daten auf diesem Handy. Danach brauchst du eine neue Einladung.']],
   };
   // Welches Kapitel der App-Anleitung gehört zu welchem Bereich
@@ -2933,6 +2952,7 @@
     toast('PDF wird erstellt …');
     try {
       const r = await api(Object.assign({ key: S.auth.key }, body));
+      if (!r.ok && r.wartet) { toast(r.fehler); return; } // seit 0.20.0: Seite „Nachtrag“ wird gerade erstellt
       if (!r.ok) throw new Error(r.fehler);
       const bin = atob(r.base64); const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -3284,7 +3304,7 @@
     },
     'abend-oeffnen': async (el) => {
       const a = S.idx.abend[el.dataset.id]; if (!a) return;
-      if (!(await frage('Übung wieder öffnen?\n\nDanach kannst du Anwesenheit und Unterschriften ändern. Zum Schluss wieder „Übung abschließen“.' + (a.Exportiert_am ? '\n\nDie Anwesenheitsliste wurde schon versendet – nach Änderungen bitte neu versenden.' : ''), 'Öffnen'))) return;
+      if (!(await frage('Übung wieder öffnen?\n\nDanach kannst du Anwesenheit und Unterschriften ändern. Zum Schluss wieder „Übung abschließen“.' + (a.Exportiert_am ? '\n\nDie Anwesenheitsliste wurde schon versendet – nach Änderungen bitte neu versenden.' : '') + (a.Unterschriften_geloescht ? '\n\nDie Unterschrift-Bilder sind schon gelöscht. Wer jetzt dazukommt oder entfernt wird, steht nach dem Abschließen auf einer Seite „Nachtrag“ der Liste.' : ''), 'Öffnen'))) return;
       const alt = a.Abgeschlossen_am;
       aendern('Uebungsabende', { ID: a.ID, Abgeschlossen_am: '' }); toast('Übung wieder offen.', 'Rückgängig', () => { aendern('Uebungsabende', { ID: a.ID, Abgeschlossen_am: alt }); render(); }); render();
     },
@@ -3373,7 +3393,7 @@
         toast(r.gesendet ? 'Test gesendet. Die Benachrichtigung kommt in wenigen Sekunden.' : 'Kein Gerät erreicht. Bitte aus- und wieder einschalten.');
       } catch (e) { toast('Nicht möglich: ' + (e.message || e)); }
     },
-    'doku-neu': () => { dokuListeLaden(); toast('Wird aktualisiert …', null, null, 'dezent'); },
+    'doku-neu': () => { dokuListeLaden(true); toast('Wird aktualisiert …', null, null, 'dezent'); },
     'doku-ansehen': (el) => { const d = (S.doku.liste || []).find((x) => x.id === el.dataset.id); if (d) dokuAnsehen(d); },
     'doku-oeffnen': async (el) => {
       const d = (S.doku.liste || []).find((x) => x.id === el.dataset.id); if (!d) return;
