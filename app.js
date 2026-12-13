@@ -4,9 +4,14 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.21.2';
+  const APP_VERSION = '0.22.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.22.0', datum: '2026-12-13', punkte: [
+      '„In Community aufgenommen“ geht erst, wenn bei der FWKO alle Unterlagen da sind und alles an den Bezirk weitergeleitet ist. Vorher ist der Knopf grau mit Schloss – gleich wie in der FWKO-App.',
+      'Interessenten ohne FWKO: „In Community aufgenommen“ erst, wenn alle Punkte vor der Community erledigt sind.',
+      'Löscht die FWKO eine Testperson, verschwindet sie auch hier ganz (samt Haken und Terminen).',
+    ] },
     { v: '0.21.2', datum: '2026-12-13', punkte: [
       'Großes Profilfoto: Der Schließen-Knopf ist jetzt schmal und dezent, das Foto dafür etwas größer.',
       'Schließen geht weiterhin auch durch Antippen irgendwo auf dem Bild.',
@@ -328,6 +333,7 @@
     zurueck: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     lupe: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#555" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
     plus: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    schloss: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     wa: '<svg viewBox="0 0 24 24" fill="none" stroke="#1D6B34" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.5 9.5c.3 1.8 2.2 3.8 4 4.2l1-1 1.8.8"/></svg>',
     tel: '<svg viewBox="0 0 24 24" fill="none" stroke="#1F4E8C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
     teilen: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
@@ -644,6 +650,16 @@
   }
   // Person kommt aus der FWKO-App: bis zur Weiterleitung pflegt die Freiwilligenkoordination die Interessenten-Haken
   function vonFwko(p) { return !!(p && p.FWKO_ID); }
+  // seit 0.22.0: Community erst, wenn bei der FWKO alles da und weitergeleitet ist; ohne FWKO: alle Punkte vor der Community erledigt
+  function communityFrei(p) {
+    if (vonFwko(p)) { const st = fwkoStand(p) || {}; return !!(st.freigabe && st.weitergeleitet); }
+    const pk = punkte(p);
+    return !pk.length || pk.every((x) => x.st === 'ok');
+  }
+  function communityGesperrt(p) {
+    return '<button class="knopf breit gesperrt" disabled aria-disabled="true">' + ICON.schloss + 'In Community aufgenommen</button>' +
+      '<div class="klein" style="margin-top:-0.3rem">' + (vonFwko(p) ? 'Erst möglich, wenn bei der FWKO alle Unterlagen da sind und alles an den Bezirk weitergeleitet ist.' : 'Erst möglich, wenn alle Punkte vor der Community erledigt sind.') + '</div>';
+  }
   function fwkoPflegt(p) { return vonFwko(p) && p.Status === 'Interessent'; }
   // Seit 0.21.0: Stand bei der FWKO (nur ansehen), Rückfrage beim Beenden, Profilfoto
   function jsonVon(v) { try { const o = JSON.parse(String(v || '')); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
@@ -751,7 +767,7 @@
     else h += '<details class="aufklapp"><summary class="abschnitt">Stand bei der FWKO</summary>' + innen + '</details>';
     if (p.Status === 'Interessent' && !frage) {
       h += '<button class="knopf breit" data-act="fwko-erinnern" data-id="' + p.ID + '">' + ICON.wa.replace('<svg', '<svg width="20" height="20"') + 'FWKO erinnern</button>';
-      if (schreib && st.weitergeleitet) h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
+      if (schreib) h += communityFrei(p) ? '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>' : communityGesperrt(p);
     }
     return h;
   }
@@ -948,7 +964,7 @@
         if (fr) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'In der FWKO-App ' + (/gelöscht/.test(fr.grund || '') ? 'gelöscht' : 'beendet') + ' – auch hier ausscheiden?', sub: name(p) + (fr.grund && !/gelöscht/.test(fr.grund) ? ' · Grund: ' + fr.grund : ''), typ: 'fwko-frage', frist: heute() });
         else if (p.Status === 'Interessent') {
           const alt = seitTagen(st.geaendert || st.erst);
-          if (st.weitergeleitet && !st.community) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Weitergeleitet · Community offen', sub: name(p) + ' · an den Bezirk am ' + kurz(st.weitergeleitet), typ: 'community', frist: heute() });
+          if (st.weitergeleitet && st.freigabe && !st.community) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Weitergeleitet · Community offen', sub: name(p) + ' · an den Bezirk am ' + kurz(st.weitergeleitet), typ: 'community', frist: heute() });
           else if (st.freigabe && !st.weitergeleitet) {
             const t = Math.max(0, seitTagen(st.alleDaSeit) || 0);
             if (t <= 1) liste.push({ p: p, st: 'open', wann: 'Info', titel: 'Freigegeben für Dienste', sub: name(p) + ' · alle Unterlagen da · weitere Dienste über die Dienstplanung', typ: 'fwko-info', frist: heute() });
@@ -1479,7 +1495,7 @@
     }
     if (vonFwko(p) && p.Status !== 'Abgeschlossen' && p.Status !== 'Ausgeschieden') h += fwkoBlock(p, schreib);
     else if (vonFwko(p)) h += '<details class="aufklapp"><summary class="abschnitt">Stand bei der FWKO</summary><div class="karte fw-stand">' + fwkoZeilen(p, fwkoStand(p) || {}).map((z) => '<div class="fw-zeile"><span class="wachsen"><b>' + esc(z[1]) + '</b><br><span class="klein">' + esc(z[2]) + '</span></span></div>').join('') + '</div></details>';
-    else if (schreib && p.Status === 'Interessent') h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
+    else if (schreib && p.Status === 'Interessent') h += communityFrei(p) ? '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>' : communityGesperrt(p);
     // seit 0.21.0: „Von der FWKO übergeben“ entfällt – die Übergabe ist die Aufnahme in die Community (aus FWKO- oder Volo-App)
     // Punkte (seit 0.21.0: bei Interessenten der FWKO stehen die Unterlagen schon oben im „Stand bei der FWKO“)
     const pkZeigen = p.Status === 'Interessent' && fwkoPflegt(p) && fwkoStand(p) ? pk.filter((x) => !x.anf) : pk;
@@ -2467,7 +2483,7 @@
       ['Testeinträge', 'Aus dem Testmodus der Tablet-App kommen Personen mit gelbem Kennzeichen „Test“. Sie bekommen keine Erinnerungen und zählen nicht im Bericht, in der Anwesenheitsliste und im Export. Nach dem Test auf der Personenkarte „Testeintrag löschen“ antippen – das entfernt auch Termine und Anwesenheiten; kurz danach geht noch „Rückgängig“.'],
       ['Aus der FWKO-App', 'Unterlagen, Schnupperdienste und das Weiterleiten an den Bezirk trägt die Freiwilligenkoordination in ihrer FWKO-App ein. Auf der Personenkarte steht das unter „Stand bei der FWKO“ (nur ansehen): je Unterlage „da seit …“ oder „fehlt noch“, beide Schnupperdienste, „An den Bezirk“, „WhatsApp-Community“ und ob weitere Dienste freigegeben sind. Die Haken A01–A05 setzt die FWKO automatisch. „FWKO erinnern“ öffnet WhatsApp an die FWKO mit fertigem Text (Nummer: Mehr → Erinnerungen, Admin). Mit „In Community aufgenommen“ wird die Person „In Ausbildung“ – das steht dann auch in der FWKO-App. Beendet die FWKO eine Person, fragt die App „Auch hier ausscheiden?“: Ja = Ausscheiden mit gleichem Grund, Nein = oranges Kennzeichen „in FWKO beendet“ und der Knopf „Bei der FWKO wieder aufnehmen“. Scheidest du hier jemanden aus, fragt umgekehrt die FWKO-App.'],
       ['Liste', 'Suche nach Namen, Filter „In Ausbildung“, „Interessenten“, „Offene Punkte“ (keiner aktiv = alle) und Sortierung nach Dringlichkeit, Name, Fortschritt, Eintritt oder Anwesenheit. Der Balken zeigt den Fortschritt, darunter der wichtigste offene Punkt.'],
-      ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen.'],
+      ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen. Das geht erst, wenn bei der FWKO alle Unterlagen da sind und alles an den Bezirk weitergeleitet ist (ohne FWKO: alle Punkte vor der Community erledigt); vorher ist der Knopf grau mit Schloss.'],
       ['Telefon', 'Links Flagge und Vorwahl antippen, um das Land zu wählen (Standard Österreich +43). Rechts die Nummer eintippen, z. B. 0664 1234567 – sie wird gleich nach Landesbrauch gruppiert, die führende 0 fällt weg. Gespeichert wird z. B. +43 664 123 45 67. Für andere Länder „Anderes Land“ wählen und mit + eingeben.'],
       ['Doppelt oder Fehleintrag', 'Gibt es den Namen schon, warnt die App. Nochmal „Speichern“ legt trotzdem an. Fehleinträge ohne Termine und Anwesenheit löschst du unter „Bearbeiten“ → „Person löschen“. Sonst „Ausscheiden“ verwenden.'],
       ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. Ist der Anmeldeschluss schon vorbei, fragt die App beim Zuteilen und bei „Angemeldet“: „Hat sich rechtzeitig angemeldet“ (nur nachgetragen, mit Datum) oder „Nachmeldung (Ausnahme)“. Zeile antippen → Anmeldedatum und Nachmeldung nachträglich ändern. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte).'],
@@ -3387,7 +3403,7 @@
     schrift: (el) => { const s = +el.dataset.s; speichere(LS.schrift, s); schriftSetzen(s); render(); },
     'person-neu': () => { S.modal = { typ: 'person' }; render(); },
     'person-bearbeiten': (el) => { S.modal = { typ: 'person', id: el.dataset.id }; render(); },
-    community: (el) => { S.modal = { typ: 'community', id: el.dataset.id }; render(); },
+    community: (el) => { if (!communityFrei(person(el.dataset.id))) { toast('Nicht möglich: erst wenn alles da und weitergeleitet ist.'); return; } S.modal = { typ: 'community', id: el.dataset.id }; render(); },
     'fwko-erinnern': (el) => { S.modal = { typ: 'fwko-erinnern', id: el.dataset.id }; render(); },
     'fwko-bild': (el) => bildZeigen(el.dataset.id),
     'fwko-ja': (el) => {

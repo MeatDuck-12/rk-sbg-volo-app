@@ -537,3 +537,6 @@ details.doku-unter .doku-senden { margin-right: 0; width: 2.75rem; }
 .bild-zu { min-height: 2.75rem; padding: 0 1.1rem; border-radius: 1.4rem; border: 1px solid rgba(255,255,255,0.45); background: transparent; color: #EEE; font: inherit; font-size: 0.9rem; font-weight: 500; display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
 .bild-zu span { font-size: 1.2rem; line-height: 1; }
 .bild-tipp { font-size: 0.8rem; color: #AAA; }
+
+/* 0.22.0 Gesperrter Knopf (Community erst, wenn alles da und weitergeleitet) */
+.knopf.gesperrt, .knopf.gesperrt:disabled { background: var(--grau-hell); border: 1.5px dashed #B5B5B5; color: #6B6B6B; cursor: not-allowed; }
