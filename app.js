@@ -4,9 +4,17 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.20.0';
+  const APP_VERSION = '0.21.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.21.0', datum: '2026-12-12', punkte: [
+      'Neue FWKO-App der Freiwilligenkoordination: Praktikanten aus dem Erstgespräch kommen jetzt über die FWKO zu uns – mit Profilfoto.',
+      'Personenkarte: Abschnitt „Stand bei der FWKO“ – welche Unterlagen da sind (seit wann) und welche fehlen, die zwei Schnupperdienste, ob schon an den Bezirk weitergeleitet und ob die Person in der WhatsApp-Community ist. Nur zum Ansehen.',
+      '„FWKO erinnern“ öffnet WhatsApp an die Freiwilligenkoordination mit einem fertigen Text. Die Nummer trägt der Admin unter Mehr → Erinnerungen ein.',
+      '„In Community aufgenommen“ geht weiter wie bisher – und wird jetzt auch in der FWKO-App abgehakt. Danach „In Ausbildung“.',
+      'Beendet die FWKO eine Person („Kein Interesse mehr“), fragt die App: „Auch hier ausscheiden?“ – Ja oder Nein. Bei Nein zeigt ein oranges Kennzeichen „in FWKO beendet“.',
+      'Unter „Aktuell“ neue Hinweise zu Praktikanten: neu aus dem Erstgespräch, alles da, weitergeleitet, seit 3 Wochen unverändert, freigegeben für Dienste.',
+    ] },
     { v: '0.20.0', datum: '2026-12-12', punkte: [
       'Dokumente nach Ordnern: Jeder Ordner in Google Drive unter „Dokumente“ ist eine Gruppe, Ordner darin sind Untergruppen. Legt der Admin einen neuen Ordner an, erscheint er automatisch (nach „Liste aktualisieren“).',
       'Gruppen stehen alphabetisch. Eine Nummer vorne im Ordnernamen („1 Vorlagen“) legt die Reihenfolge fest – die App blendet sie aus. Leere Ordner erscheinen erst mit einer PDF.',
@@ -553,6 +561,7 @@
       S.online = true; S.syncFehler = ''; besetzt = 0;
       if (neu || S.queue.length !== queueVorher) aufbauen();
       if (neu) { vorlagenErgaenzen(); metaSpeichern(); }
+      setTimeout(fotosLaden, 0); // seit 0.21.0: Profilfotos der FWKO (nur geänderte)
       if (S.startPruefung) { S.startPruefung = false; setTimeout(neueAufgabenPruefen, 0); }
     } catch (e) {
       if (String(e && e.message) === 'beschaeftigt' && besetzt < 3) {
@@ -581,6 +590,7 @@
     if (!still && !(await frage('Dieses Gerät abmelden? Noch nicht abgeglichene Änderungen gehen verloren.'))) return;
     try { pushAus(true); caches.delete('volo-meta'); } catch (e) { /* egal */ }
     Object.values(LS).forEach((k) => { if (k !== LS.schrift) localStorage.removeItem(k); });
+    localStorage.removeItem('volo.fotos');
     sessionStorage.clear();
     location.hash = '';
     location.reload();
@@ -631,6 +641,116 @@
   // Person kommt aus der FWKO-App: bis zur Weiterleitung pflegt die Freiwilligenkoordination die Interessenten-Haken
   function vonFwko(p) { return !!(p && p.FWKO_ID); }
   function fwkoPflegt(p) { return vonFwko(p) && p.Status === 'Interessent'; }
+  // Seit 0.21.0: Stand bei der FWKO (nur ansehen), Rückfrage beim Beenden, Profilfoto
+  function jsonVon(v) { try { const o = JSON.parse(String(v || '')); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+  function fwkoStand(p) { return vonFwko(p) ? jsonVon(p.FWKO_Stand) : null; }
+  function fwkoBeendet(p) { return vonFwko(p) ? jsonVon(p.FWKO_Beendet) : null; }
+  function fwkoFrage(p) { const b = fwkoBeendet(p); return b && !b.antwort && (p.Status === 'Interessent' || p.Status === 'In Ausbildung') ? b : null; }
+  function fwkoBleibt(p) { const b = fwkoBeendet(p); return b && b.antwort === 'nein' && (p.Status === 'Interessent' || p.Status === 'In Ausbildung') ? b : null; }
+  function tageText(n) { return n === 1 ? '1 Tag' : n + ' Tagen'; }
+  function seitTagen(s) { const t = tageBis(s); return t === null ? null : -t; }
+  function langTag(s) { return s ? wochentag(s) + ' ' + kurz(s) : ''; }
+  function fwkoTelefon() { return einstellung('FWKO_Telefon', '').replace(/^'/, ''); }
+  function fwkoText(p) {
+    const st = fwkoStand(p) || {}, n = name(p).trim();
+    if (st.weitergeleitet && !st.community) return 'Hallo! ' + n + ' ist laut FWKO-App seit ' + kurz(st.weitergeleitet) + ' an den Bezirk weitergeleitet. Nimmst du ' + (p.Vorname || '') + ' noch in die WhatsApp-Community auf? Danke!';
+    if (st.freigabe) return 'Hallo! Bei ' + n + ' ist laut FWKO-App seit ' + kurz(st.alleDaSeit) + ' alles da. Kannst du die Unterlagen an den Bezirk weiterleiten und ' + (p.Vorname || '') + ' in die Community aufnehmen? Danke!';
+    const fehlt = (st.unterlagen || []).filter((u) => !u.am).map((u) => u.n);
+    if (fehlt.length) return 'Hallo! Bei ' + n + ' fehlt laut FWKO-App noch: ' + fehlt.join(', ') + '. Hast du es schon bekommen? Danke!';
+    return 'Hallo! Wie ist der Stand bei ' + n + '? Danke!';
+  }
+  // Profilfotos: nie im Abgleich. Die Schnittstelle holt sie bei der FWKO, das Handy merkt sie sich (nur solange die Version passt).
+  function fotoBild(p) { const c = vonFwko(p) && S.fotos[p.FWKO_ID]; return p.Foto_Version && c && c.v === p.Foto_Version ? c.b64 : ''; }
+  function fotosMerken() { try { localStorage.setItem('volo.fotos', JSON.stringify(S.fotos)); } catch (e) { /* Speicher voll: dann eben ohne */ } }
+  let fotoLaeuft = false;
+  const fotoVersucht = {};
+  async function fotosLaden() {
+    if (fotoLaeuft || !S.auth || !S.daten || !navigator.onLine) return;
+    const gueltig = {};
+    D().Personen.forEach((p) => { if (vonFwko(p) && p.Foto_Version) gueltig[p.FWKO_ID] = String(p.Foto_Version); });
+    let weg = false;
+    Object.keys(S.fotos).forEach((k) => { if (!gueltig[k]) { delete S.fotos[k]; weg = true; } });
+    if (weg) fotosMerken();
+    const fehlen = Object.keys(gueltig).filter((k) => !(S.fotos[k] && S.fotos[k].v === gueltig[k]) && fotoVersucht[k] !== gueltig[k]).slice(0, 40);
+    if (!fehlen.length) return;
+    fotoLaeuft = true;
+    fehlen.forEach((k) => { fotoVersucht[k] = gueltig[k]; });
+    try {
+      const r = await api({ action: 'fwko_fotos', key: S.auth.key, ids: fehlen });
+      if (r && r.ok) { Object.keys(r.fotos || {}).forEach((k) => { const x = r.fotos[k]; if (x && x.b64) S.fotos[k] = { v: String(x.v), b64: x.b64 }; }); fotosMerken(); sanftRendern(); }
+      else fehlen.forEach((k) => { delete fotoVersucht[k]; });
+    } catch (e) { fehlen.forEach((k) => { delete fotoVersucht[k]; }); } finally { fotoLaeuft = false; }
+  }
+  function farbeVon(id) { let h = 0; String(id).split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) | 0; }); return ['#7A8FA6', '#8C7A6B', '#6B8C7A', '#8A6F8F', '#A08A5A', '#5F7F95', '#94706A'][Math.abs(h) % 7]; }
+  function avatar(p, gross) {
+    const b = fotoBild(p);
+    return '<span class="avatar' + (gross ? ' gross' : '') + '" aria-hidden="true" style="--av:' + farbeVon(p.ID) + '">' + (b ? '<img alt="" src="data:image/jpeg;base64,' + b + '">' : esc(((p.Vorname || '?').charAt(0) + (p.Nachname || '').charAt(0)).toUpperCase())) + '</span>';
+  }
+  async function bildZeigen(pid) {
+    const p = person(pid); if (!p || !p.Foto_Version) return;
+    S.modal = { typ: 'bild', id: pid }; render();
+    if (S.gross[p.FWKO_ID] && S.gross[p.FWKO_ID].v === p.Foto_Version) return;
+    try {
+      const r = await api({ action: 'fwko_fotos', key: S.auth.key, gross: p.FWKO_ID });
+      if (r && r.ok && r.b64) { S.gross[p.FWKO_ID] = { v: String(r.version || p.Foto_Version), b64: r.b64 }; if (S.modal && S.modal.typ === 'bild') render(); }
+    } catch (e) { /* bleibt beim kleinen Bild */ }
+  }
+  function fwkoFrageKarte(p, b, schreib) {
+    const geloescht = /gelöscht/.test(b.grund || '');
+    return '<div class="karte orange"><div class="klein fett" style="color:#8A3B00">RÜCKFRAGE AUS DER FWKO-APP</div><div><b>' + esc(name(p)) + '</b>: in der FWKO-App ' + (geloescht ? 'als Fehleintrag gelöscht' : 'beendet') +
+      (b.grund && !geloescht ? ' (Grund: ' + esc(b.grund) + (b.kommentar ? ' – ' + esc(b.kommentar) : '') + ')' : '') + (b.am ? ' am ' + kurz(b.am) : '') + '. Auch hier ausscheiden?</div>' +
+      (schreib ? '<div class="knopfreihe"><button class="knopf haupt" data-act="fwko-ja" data-id="' + p.ID + '">Ja, auch hier</button><button class="knopf" data-act="fwko-nein" data-id="' + p.ID + '">Nein, bleibt</button></div>' : '') + '</div>';
+  }
+  // Zeilen „Stand bei der FWKO“: [Art (ok/offen/warn/plan/leer), Titel, Text]
+  function fwkoZeilen(p, st) {
+    const z = [];
+    if (st.quelle !== 'von Hand') z.push(['ok', st.fotoTablet ? 'Formulare und Foto (Tablet)' : 'Formulare (Tablet)', st.quelle === 'aus Volo übernommen' ? 'beim Erstgespräch per Mail gesendet' : 'im RK-Postfach der FWKO seit ' + kurz(st.erst)]);
+    (st.unterlagen || []).forEach((u) => {
+      if (u.am) { const t = seitTagen(u.am); z.push(['ok', u.n, 'da seit ' + kurz(u.am) + (t > 0 ? ' (seit ' + tageText(t) + ')' : ' (heute)')]); }
+      else z.push(['offen', u.n, 'fehlt noch' + (st.erst ? ' · Erstgespräch vor ' + tageText(Math.max(0, seitTagen(st.erst))) : '')]);
+    });
+    [1, 2].forEach((nr) => {
+      const d = (st.dienste || []).find((x) => Number(x.nr) === nr);
+      if (!d) { z.push(['leer', nr + '. Schnupperdienst', 'noch nicht eingetragen']); return; }
+      const was = langTag(d.datum) + ' · ' + d.art + ' ' + d.von + '–' + d.bis;
+      if (d.erledigt === 'ja') z.push(['ok', nr + '. Schnupperdienst', was + ' · war da']);
+      else if (d.erledigt === 'nein') z.push(['offen', nr + '. Schnupperdienst', was + ' · nicht gekommen']);
+      else if (d.datum < heute()) z.push(['warn', nr + '. Schnupperdienst', was + ' · stattgefunden? (noch nicht eingetragen)']);
+      else z.push(['plan', nr + '. Schnupperdienst', was + ' · geplant']);
+    });
+    if (st.weitergeleitet) { const n = st.alleDaSeit ? seitTagen(st.alleDaSeit) - seitTagen(st.weitergeleitet) : null; z.push(['ok', 'An den Bezirk', 'weitergeleitet am ' + kurz(st.weitergeleitet) + (n !== null && n >= 0 ? ' (' + (n === 0 ? 'am selben Tag wie' : tageText(n) + ' nach') + ' „alles da“)' : '')]); }
+    else if (st.freigabe) z.push(['warn', 'An den Bezirk', 'noch nicht weitergeleitet · alles da seit ' + tageText(Math.max(0, seitTagen(st.alleDaSeit)))]);
+    else z.push(['leer', 'An den Bezirk', 'noch nicht – erst, wenn alles da ist']);
+    if (st.community) z.push(['ok', 'WhatsApp-Community', 'aufgenommen am ' + kurz(st.community) + (/Volo-App/.test(st.communityVon || '') ? ' (vom Volo-Team)' : '')]);
+    else if (st.weitergeleitet) z.push(['warn', 'WhatsApp-Community', 'noch offen · seit ' + tageText(Math.max(0, seitTagen(st.weitergeleitet)))]);
+    else z.push(['leer', 'WhatsApp-Community', 'noch nicht']);
+    return z;
+  }
+  const FWKO_PUNKT = { ok: ['✓', '#1D6B34', '#1D6B34'], offen: ['!', '#C8001A', '#A3141E'], warn: ['!', '#B07A00', '#7A4E00'], plan: ['•', '#1F4E8C', '#1F4E8C'], leer: ['–', '#9A9A9A', '#555555'] };
+  function fwkoBlock(p, schreib) {
+    const st = fwkoStand(p) || {}, frage = fwkoFrage(p), bleibt = fwkoBleibt(p);
+    let h = '';
+    if (frage) h += fwkoFrageKarte(p, frage, schreib);
+    const statusPill = p.Status === 'Interessent' ? '<span class="pill s-due">Interessent</span><span class="pill fw-blau">bei der FWKO</span>' : '<span class="pill ' + (p.Status === 'In Ausbildung' ? 's-ok' : 's-open') + '">' + esc(p.Status) + '</span>';
+    const fotoText = p.Foto_Version ? (st.fotoTablet ? 'Foto vom Tablet' : 'Foto von der FWKO') + (fotoBild(p) ? ' · antippen zum Vergrößern' : ' · wird geladen …') : 'Noch kein Foto – macht die FWKO';
+    h += '<div class="karte"><div class="zeile-mitte"><button class="foto-knopf" data-act="fwko-bild" data-id="' + p.ID + '" aria-label="Foto vergrößern"' + (p.Foto_Version ? '' : ' disabled') + '>' + avatar(p, true) + '</button>' +
+      '<div class="wachsen spalte"><div class="pillreihe">' + statusPill + (bleibt ? '<span class="pill fw-orange">in FWKO beendet</span>' : '') + '</div><span class="klein">' + esc(fotoText) + '</span></div></div>' +
+      (st.erst ? '<div class="klein">' + (st.quelle === 'von Hand' ? 'Bei der FWKO von Hand angelegt ' : 'Erstgespräch ') + esc(langTag(st.erst)) + '</div>' : '') +
+      (st.manuell ? '<div class="grau-box"><b>Von Hand angelegt</b> am ' + esc(kurz(st.manuell.am)) + (st.manuell.von ? ' von ' + esc(st.manuell.von) : '') + '<br>Grund: ' + esc(st.manuell.grund || '–') + '</div>' : '') + '</div>';
+    if (bleibt) h += '<div class="karte orange"><div><b>In der FWKO-App beendet</b>' + (bleibt.am ? ' am ' + esc(kurz(bleibt.am)) : '') + (bleibt.grund ? ' · ' + esc(bleibt.grund) : '') + '. Hier läuft ' + esc(p.Vorname) + ' weiter.</div>' +
+      (schreib ? '<button class="knopf" data-act="fwko-wieder" data-id="' + p.ID + '">Bei der FWKO wieder aufnehmen</button>' : '') + '</div>';
+    const zeilen = fwkoZeilen(p, st).map((z) => { const k = FWKO_PUNKT[z[0]]; return '<div class="fw-zeile"><span class="fw-punkt" style="background:' + k[1] + '" aria-hidden="true">' + k[0] + '</span><span class="wachsen"><b>' + esc(z[1]) + '</b><br><span style="color:' + k[2] + '">' + esc(z[2]) + '</span></span></div>'; }).join('');
+    const innen = '<div class="karte fw-stand">' + zeilen +
+      '<div class="fw-frei ' + (st.freigabe ? 'gruen' : 'gelb') + '">' + (st.freigabe ? 'Freigegeben für weitere Dienste (alle Unterlagen da)' : 'Höchstens 2 Dienste, bis alle Unterlagen da sind') + '</div>' +
+      (st.geaendert ? '<div class="klein">Zuletzt bei der FWKO geändert: ' + esc(langTag(st.geaendert)) + '</div>' : '') + '</div>';
+    if (p.Status === 'Interessent') h += '<div class="abschnitt">Stand bei der FWKO' + info('Trägt die Freiwilligenkoordination in der FWKO-App ein. Hier nur zum Ansehen.') + '</div>' + innen;
+    else h += '<details class="aufklapp"><summary class="abschnitt">Stand bei der FWKO</summary>' + innen + '</details>';
+    if (p.Status === 'Interessent' && !frage) {
+      h += '<button class="knopf breit" data-act="fwko-erinnern" data-id="' + p.ID + '">' + ICON.wa.replace('<svg', '<svg width="20" height="20"') + 'FWKO erinnern</button>';
+      if (schreib && st.weitergeleitet) h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
+    }
+    return h;
+  }
   // Person kommt aus dem Erstgespräch am Tablet (Doks-App); Test = aus dem Testmodus der Doks-App
   function ausDoks(p) { return !!(p && p.Doks_Vorgang); }
   function istTest(p) { return !!(p && p.Test === 'ja'); }
@@ -818,8 +938,20 @@
     aktivePersonen().forEach((p) => {
       if (abwesend(p)) return;
       const pk = punkte(p);
-      if (p.Status === 'In Ausbildung' && vonFwko(p) && !p.Community_Eintritt) {
-        liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Von der FWKO übergeben', sub: name(p) + ' · in die Community aufnehmen', typ: 'community', frist: heute() });
+      // Seit 0.21.0: Hinweise zu Praktikanten bei der FWKO (kein Push; der alte Hinweis „Von der FWKO übergeben“ entfällt)
+      if (vonFwko(p)) {
+        const st = fwkoStand(p) || {}, fr = fwkoFrage(p);
+        if (fr) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'In der FWKO-App ' + (/gelöscht/.test(fr.grund || '') ? 'gelöscht' : 'beendet') + ' – auch hier ausscheiden?', sub: name(p) + (fr.grund && !/gelöscht/.test(fr.grund) ? ' · Grund: ' + fr.grund : ''), typ: 'fwko-frage', frist: heute() });
+        else if (p.Status === 'Interessent') {
+          const alt = seitTagen(st.geaendert || st.erst);
+          if (st.weitergeleitet && !st.community) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Weitergeleitet · Community offen', sub: name(p) + ' · an den Bezirk am ' + kurz(st.weitergeleitet), typ: 'community', frist: heute() });
+          else if (st.freigabe && !st.weitergeleitet) {
+            const t = Math.max(0, seitTagen(st.alleDaSeit) || 0);
+            if (t <= 1) liste.push({ p: p, st: 'open', wann: 'Info', titel: 'Freigegeben für Dienste', sub: name(p) + ' · alle Unterlagen da · weitere Dienste über die Dienstplanung', typ: 'fwko-info', frist: heute() });
+            else liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Alles da · noch nicht weitergeleitet', sub: name(p) + ' · alles da seit ' + kurz(st.alleDaSeit) + ' (' + tageText(t) + ')', typ: 'fwko-erinnern', frist: heute() });
+          } else if (alt !== null && alt >= 21) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Bei der FWKO seit 3 Wochen unverändert', sub: name(p) + ' · zuletzt geändert ' + kurz(st.geaendert || st.erst), typ: 'fwko-erinnern', frist: heute() });
+          else if (st.erst && seitTagen(st.erst) <= 3) liste.push({ p: p, st: 'open', wann: 'neu', titel: 'Neu aus dem Erstgespräch', sub: name(p) + ' · Erstgespräch ' + langTag(st.erst) + ' · bei der FWKO', typ: 'fwko-info', frist: heute() });
+        }
       }
       if (p.Status === 'Interessent' && !vonFwko(p) && pk.length && pk.every((x) => x.st === 'ok')) {
         liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Bereit für die Community', sub: name(p) + ' · Schnupperdienste und Dokumente erledigt', typ: 'community', frist: heute() });
@@ -827,6 +959,7 @@
       pk.forEach((x, i) => {
         if (x.st !== 'due' && x.st !== 'miss') return;
         if (x.bereit) return; // eigener Hinweis "bereit für die Prüfung"
+        if (x.anf && fwkoPflegt(p)) return; // seit 0.21.0: Unterlagen pflegt die FWKO, eigene Hinweise oben
         liste.push({ p: p, st: x.st, punkt: x, nr: i, wann: x.st === 'miss' ? 'über­fällig' : wann(x.frist), titel: x.text, sub: name(p) + (x.zut && !x.zut.Angemeldet_am && !x.ergebnisFehlt ? ' · nicht angemeldet' : ''), frist: x.frist || heute() });
       });
     });
@@ -1085,8 +1218,8 @@
     abendHinweise().forEach((x) => l.push(Object.assign({ art: 'hinweis', kat: 'orga', frist: x.frist || heute(), gew: /QR-Check-in/.test(x.titel) ? 0 : 5 }, x)));
     aufgabenAktuell().forEach((x) => {
       const pk = x.punkt;
-      const kat = x.typ === 'community' || (pk && pk.anf && pk.anf.Gilt_fuer_Status === 'Interessent') ? 'start' : pk && pk.anf ? 'ausb' : 'kurse';
-      l.push(Object.assign({ art: 'person', kat: kat, gew: x.typ === 'community' ? 4 : gewicht(pk) }, x));
+      const kat = x.typ === 'community' || /^fwko/.test(x.typ || '') || (pk && pk.anf && pk.anf.Gilt_fuer_Status === 'Interessent') ? 'start' : pk && pk.anf ? 'ausb' : 'kurse';
+      l.push(Object.assign({ art: 'person', kat: kat, gew: x.typ === 'community' || /^fwko/.test(x.typ || '') ? 4 : gewicht(pk) }, x));
     });
     l.forEach((x) => { const t = tageBis(x.frist); x.zeit = x.st === 'miss' ? 'ueber' : (t === null || t <= 7) ? 'woche' : 'spaeter'; });
     return l;
@@ -1169,6 +1302,14 @@
     const zp = '<a class="knopf klein-k" href="#/person/' + p.ID + '">Zur Person</a>';
     if (a.typ === 'community') {
       haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="community" data-id="' + p.ID + '">Aufgenommen ✓</button>' : '';
+      neben = zp;
+    } else if (a.typ === 'fwko-erinnern') {
+      haupt = '<button class="knopf haupt klein-k" data-act="fwko-erinnern" data-id="' + p.ID + '">FWKO erinnern</button>';
+      neben = zp;
+    } else if (a.typ === 'fwko-info') {
+      haupt = zp;
+    } else if (a.typ === 'fwko-frage') {
+      haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="fwko-ja" data-id="' + p.ID + '">Ja, auch hier</button><button class="knopf klein-k" data-act="fwko-nein" data-id="' + p.ID + '">Nein, bleibt</button>' : '';
       neben = zp;
     } else if (x.ergebnisFehlt) {
       haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="ergebnis" data-zid="' + x.zut.ID + '">Ergebnis eintragen</button>' : '';
@@ -1260,7 +1401,7 @@
       const wa = (n.st === 'due' || n.st === 'miss') ? waLink(p, nachricht(p, n)) : '';
       const prozent = pk.length ? Math.round(done / pk.length * 100) : 0;
       return '<div class="karte kompakt' + (zusatz ? ' mit-anmeldung' : '') + '"><a href="#/person/' + p.ID + '" class="kompakt-link">' +
-        '<div class="kompakt-oben"><span class="gross">' + esc(name(p)) + '</span>' +
+        '<div class="kompakt-oben">' + (fotoBild(p) ? avatar(p) : '') + '<span class="gross">' + esc(name(p)) + '</span>' + (fwkoBleibt(p) ? '<span class="pill fw-orange">in FWKO beendet</span>' : fwkoFrage(p) ? '<span class="pill fw-orange">Rückfrage FWKO</span>' : '') +
         (istTest(p) ? '<span class="pill s-due">Test</span>' : '') + (zusatz || '') +
         (abwesend(p) ? '<span class="pill s-open">abwesend</span>' : p.Status === 'Interessent' ? '<span class="pill s-open">' + (vonFwko(p) ? 'bei der FWKO' : 'Interessent') + '</span>' : '') +
         '<span class="kompakt-fort" aria-label="' + done + ' von ' + pk.length + ' erledigt"><span class="balken"><span style="width:' + prozent + '%;background:' + farbe + '"></span></span>' + done + '/' + pk.length + '</span></div>' +
@@ -1332,14 +1473,16 @@
         (p.Ende_Grund ? '<div>Grund: ' + esc(p.Ende_Grund) + (p.Ende_Kommentar ? ' · ' + esc(p.Ende_Kommentar) : '') + '</div>' : '') +
         (schreib ? '<div class="knopfreihe"><button class="knopf klein-k" data-act="person-bearbeiten" data-id="' + p.ID + '">Angaben korrigieren</button><button class="knopf klein-k" data-act="wieder-aufnehmen" data-id="' + p.ID + '">Wieder aufnehmen</button></div>' : '') + '</div>';
     }
-    if (fwkoPflegt(p)) h += '<div class="hinweis-box"><b>Aufnahme läuft bei der Freiwilligenkoordination.</b> Stand: ' + esc(p.FWKO_Stand || '–') + '. Dokumente und Schnupperdienste trägt die FWKO ein; nach dem Weiterleiten an die Bezirksstelle steht die Person hier automatisch auf „In Ausbildung“.</div>';
+    if (vonFwko(p) && p.Status !== 'Abgeschlossen' && p.Status !== 'Ausgeschieden') h += fwkoBlock(p, schreib);
+    else if (vonFwko(p)) h += '<details class="aufklapp"><summary class="abschnitt">Stand bei der FWKO</summary><div class="karte fw-stand">' + fwkoZeilen(p, fwkoStand(p) || {}).map((z) => '<div class="fw-zeile"><span class="wachsen"><b>' + esc(z[1]) + '</b><br><span class="klein">' + esc(z[2]) + '</span></span></div>').join('') + '</div></details>';
     else if (schreib && p.Status === 'Interessent') h += '<button class="knopf haupt breit" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>';
-    if (p.Status === 'In Ausbildung' && vonFwko(p) && !p.Community_Eintritt) h += '<div class="karte gelb"><div class="fett">Von der FWKO übergeben</div><div class="klein">' + esc(p.FWKO_Stand || '') + '. Sobald ' + esc(p.Vorname) + ' in der Community ist, hier bestätigen – ab dann laufen die Fristen.</div>' + (schreib ? '<button class="knopf haupt" data-act="community" data-id="' + p.ID + '">In Community aufgenommen</button>' : '') + '</div>';
-    // Punkte
-    if (pk.length) {
+    // seit 0.21.0: „Von der FWKO übergeben“ entfällt – die Übergabe ist die Aufnahme in die Community (aus FWKO- oder Volo-App)
+    // Punkte (seit 0.21.0: bei Interessenten der FWKO stehen die Unterlagen schon oben im „Stand bei der FWKO“)
+    const pkZeigen = p.Status === 'Interessent' && fwkoPflegt(p) && fwkoStand(p) ? pk.filter((x) => !x.anf) : pk;
+    if (pkZeigen.length) {
       h += '<div class="abschnitt">' + (p.Status === 'Interessent' ? (fwkoPflegt(p) ? 'Aufnahme (FWKO)' : 'Vor der Community (Stütze)') : 'Ausbildung') + info('Haken setzen mit einem Tipp, das Datum wird automatisch eingetragen. Termine teilst du aus dem Katalog zu.') + '</div><div class="karte" style="gap:0">';
-      pk.forEach((x, i) => {
-        const trenn = i < pk.length - 1 ? 'border-bottom:1px solid #EEE;' : '';
+      pkZeigen.forEach((x, i) => {
+        const trenn = i < pkZeigen.length - 1 ? 'border-bottom:1px solid #EEE;' : '';
         if (x.anf) {
           const e = erledigung(p.ID, x.anf.ID);
           const hakenSchreib = schreib && !fwkoPflegt(p);
@@ -1364,7 +1507,7 @@
     if (p.Bemerkung) h += '<div class="abschnitt">Notiz</div><div class="karte" style="white-space:pre-wrap">' + esc(p.Bemerkung) + '</div>';
     h += '<div class="abschnitt">Kontakt</div><div class="karte" style="gap:0.25rem"><div>Telefon: ' + esc(p.Telefon || '–') + '</div><div>Dienstnummer: ' + esc(p.Dienstnummer || '–') + '</div>' +
       (p.Community_Eintritt ? '<div>In der Community seit ' + lang(p.Community_Eintritt) + '</div>' : '') +
-      (p.Daten_weitergeleitet ? '<div>Daten weitergeleitet am ' + lang(p.Daten_weitergeleitet) + '</div>' : '') + (vonFwko(p) ? '<div class="klein">Aus der FWKO-App · ' + esc(p.FWKO_Stand || '') + '</div>' : '') +
+      (p.Daten_weitergeleitet ? '<div>Daten weitergeleitet am ' + lang(p.Daten_weitergeleitet) + '</div>' : '') + (vonFwko(p) ? '<div class="klein">Über die FWKO-App (Freiwilligenkoordination)</div>' : '') +
       (ausDoks(p) ? '<div class="klein">Aus dem Erstgespräch (Tablet) · Vorgang ' + esc(p.Doks_Vorgang) + (istTest(p) ? ' · Testmodus' : '') + '</div>' : '') + '</div>';
     if (schreib && (p.Status === 'In Ausbildung' || p.Status === 'Interessent')) {
       h += '<div class="knopfreihe" style="margin-top:0.5rem">' + (p.Status === 'In Ausbildung' ? '<button class="knopf gruen" data-act="abschliessen" data-id="' + p.ID + '">Abschließen</button>' : '') +
@@ -1866,6 +2009,8 @@
     } else if (teil === 'erinnern') {
       const regeln = pushRegeln(), uhr = einstellung('Erinnerung_Uhrzeit', '07:00');
       if (istAdmin()) {
+        h += '<form data-form="einst-fwko" class="karte" style="gap:0.6rem" novalidate><div class="fett">Handynummer der FWKO</div><div class="klein">Für „FWKO erinnern“ auf der Personenkarte und unter „Aktuell“: öffnet WhatsApp an diese Nummer.</div>' +
+          telefonFeld(fwkoTelefon()) + '<button class="knopf haupt breit" type="submit">Nummer speichern</button></form>';
         h += '<div class="klein">Gilt für alle Geräte mit eingeschalteten Benachrichtigungen. Einstellen kann nur der Admin, braucht Internet.</div>' +
           '<form data-form="einst-push" style="display:flex;flex-direction:column;gap:0.625rem"><div class="karte">' + auswahlFeld('Uhrzeit der Morgen-Zusammenfassung', 'Erinnerung_Uhrzeit', Array.from({ length: 17 }, (_, i) => pad(i + 5) + ':00').map((u) => [u, u + ' Uhr']), uhr) +
           '<div class="klein">Kommt nur, wenn etwas ansteht.</div></div>' +
@@ -2314,9 +2459,9 @@
       ['Demnächst', 'Kommende Übungen, Kursbeginne, Abwesenheiten und wer länger nicht da war. Lässt sich zuklappen.']]],
     ['Volontäre', [
       ['Nach Kurs-Terminen', 'Volontäre → Sortieren → „Nach Kurs-Terminen“ (ganz oben): zeigt je kommendem Kurs, Übungstag und Prüfung, wer zugeteilt und wer schon angemeldet ist (grün ✓ angemeldet, gelb nicht angemeldet). Der nächste Termin ist gelb hervorgehoben, darunter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen, rechts steht die Anzahl. Die Auswahl bleibt gespeichert.'],
-      ['Aus dem Erstgespräch', 'Wer beim Erstgespräch am Tablet „Praktikum: Ja“ angibt, steht nach dem Senden automatisch als Interessent in der Liste – mit Kurzinfo „Erstgespräch TT.MM.“ und Telefonnummer. Admin und Übungsleiter bekommen dazu eine Benachrichtigung. Ab hier geht alles wie bei einem selbst angelegten Interessenten.'],
+      ['Aus dem Erstgespräch', 'Wer beim Erstgespräch am Tablet „Praktikum: Ja“ angibt, kommt seit 0.21.0 über die FWKO-App der Freiwilligenkoordination zu uns: als Interessent mit Kennzeichen „bei der FWKO“, Kurzinfo „Erstgespräch TT.MM.“, Telefonnummer und Profilfoto. Admin und Übungsleiter bekommen dazu eine Benachrichtigung.'],
       ['Testeinträge', 'Aus dem Testmodus der Tablet-App kommen Personen mit gelbem Kennzeichen „Test“. Sie bekommen keine Erinnerungen und zählen nicht im Bericht, in der Anwesenheitsliste und im Export. Nach dem Test auf der Personenkarte „Testeintrag löschen“ antippen – das entfernt auch Termine und Anwesenheiten; kurz danach geht noch „Rückgängig“.'],
-      ['Aus der FWKO-App', 'Praktikanten aus dem Erstgespräch kommen automatisch als Interessenten („bei der FWKO“). Dokumente und Schnupperdienste trägt die Freiwilligenkoordination ein, hier sind die Haken nur zum Ansehen. Nach dem Weiterleiten an die Bezirksstelle steht die Person auf „In Ausbildung“; unter „Aktuell“ erscheint dann „Von der FWKO übergeben“ – mit „Aufgenommen ✓“ setzt du den Community-Eintritt, ab dann laufen die Fristen.'],
+      ['Aus der FWKO-App', 'Unterlagen, Schnupperdienste und das Weiterleiten an den Bezirk trägt die Freiwilligenkoordination in ihrer FWKO-App ein. Auf der Personenkarte steht das unter „Stand bei der FWKO“ (nur ansehen): je Unterlage „da seit …“ oder „fehlt noch“, beide Schnupperdienste, „An den Bezirk“, „WhatsApp-Community“ und ob weitere Dienste freigegeben sind. Die Haken A01–A05 setzt die FWKO automatisch. „FWKO erinnern“ öffnet WhatsApp an die FWKO mit fertigem Text (Nummer: Mehr → Erinnerungen, Admin). Mit „In Community aufgenommen“ wird die Person „In Ausbildung“ – das steht dann auch in der FWKO-App. Beendet die FWKO eine Person, fragt die App „Auch hier ausscheiden?“: Ja = Ausscheiden mit gleichem Grund, Nein = oranges Kennzeichen „in FWKO beendet“ und der Knopf „Bei der FWKO wieder aufnehmen“. Scheidest du hier jemanden aus, fragt umgekehrt die FWKO-App.'],
       ['Liste', 'Suche nach Namen, Filter „In Ausbildung“, „Interessenten“, „Offene Punkte“ (keiner aktiv = alle) und Sortierung nach Dringlichkeit, Name, Fortschritt, Eintritt oder Anwesenheit. Der Balken zeigt den Fortschritt, darunter der wichtigste offene Punkt.'],
       ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen.'],
       ['Telefon', 'Links Flagge und Vorwahl antippen, um das Land zu wählen (Standard Österreich +43). Rechts die Nummer eintippen, z. B. 0664 1234567 – sie wird gleich nach Landesbrauch gruppiert, die führende 0 fällt weg. Gespeichert wird z. B. +43 664 123 45 67. Für andere Länder „Anderes Land“ wählen und mit + eingeben.'],
@@ -2501,6 +2646,19 @@
             '<div class="abschnitt">Abwesenheit' + (p.Abwesend_von || p.Abwesend_bis ? '<button class="dezent mini-link loeschen-link" type="button" data-act="abw-leeren" style="margin-left:auto;text-transform:none;letter-spacing:0">Entfernen</button>' : '') + '</div><div class="felder2">' + feld('von', 'Abwesend_von', p.Abwesend_von, 'date') + feld('bis', 'Abwesend_bis', p.Abwesend_bis, 'date') + '</div>' + feld('Grund (z. B. Prüfungszeit, Urlaub)', 'Abwesend_Grund', p.Abwesend_Grund) : '') +
           '<button class="knopf haupt breit" type="submit">Speichern</button>' +
           (m.id ? (personLoeschbar(p) ? '<button class="dezent loeschen-link" type="button" data-act="person-loeschen" data-id="' + esc(p.ID) + '">' + (istTest(p) ? 'Testeintrag löschen' : 'Person löschen (Fehleintrag)') + '</button>' : '<div class="klein">Löschen geht nur ohne Termine und Anwesenheiten. Sonst „Ausscheiden“ verwenden.</div>') : '') + '</form>');
+      }
+      case 'fwko-erinnern': {
+        const p = person(m.id), tel = fwkoTelefon();
+        return fenster('FWKO erinnern', '<div class="klein">Öffnet WhatsApp ' + (tel ? 'an die FWKO (' + esc(tel) + ')' : '– die Nummer der FWKO ist noch nicht hinterlegt, WhatsApp fragt nach dem Kontakt') + '. Text änderbar:</div>' +
+          '<form data-form="fwko-erinnern" style="display:flex;flex-direction:column;gap:0.75rem"><textarea name="text" rows="5" class="fw-text">' + esc(fwkoText(p)) + '</textarea>' +
+          (!tel && istAdmin() ? '<div class="klein">Nummer eintragen: Mehr → Erinnerungen → „Handynummer der FWKO“.</div>' : '') +
+          '<button class="knopf haupt breit" type="submit">' + ICON.wa.replace('<svg', '<svg width="20" height="20"') + 'In WhatsApp öffnen</button></form>');
+      }
+      case 'bild': {
+        const p = person(m.id); if (!p) return '';
+        const g = S.gross[p.FWKO_ID], b = g && g.v === p.Foto_Version ? g.b64 : fotoBild(p);
+        return '<div class="bild-ueberlagerung" data-act="fenster-zu"><div class="bild-rahmen">' + (b ? '<img alt="Foto von ' + esc(name(p)) + '" src="data:image/jpeg;base64,' + b + '">' : '<span class="klein">Wird geladen …</span>') + '</div>' +
+          '<b>' + esc(name(p)) + '</b><span class="klein">Foto von der FWKO</span><button class="knopf" style="min-width:10rem" data-act="fenster-zu">Schließen</button></div>';
       }
       case 'community': {
         const p = person(m.id);
@@ -2724,9 +2882,9 @@
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
       ['Mehrere gleichzeitig', 'Ihr könnt zu zweit oder zu dritt gleichzeitig eintragen. Die App gleicht etwa alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden. Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen. Nur wenn jemand genau dasselbe Feld inzwischen geändert hat, bleibt der neuere Wert – deine Änderung steht dann im Verlauf als „nicht übernommen“.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
-    aktuell: [['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
+    aktuell: [['Praktikanten bei der FWKO', 'Unter „Interessenten“: neu aus dem Erstgespräch, freigegeben für Dienste, alles da aber noch nicht weitergeleitet, weitergeleitet aber noch nicht in der Community, seit 3 Wochen unverändert, Rückfragen beim Beenden. Mit „FWKO erinnern“ oder „Aufgenommen ✓“ direkt erledigen.'], ['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
-    person: [['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
+    person: [['Stand bei der FWKO', 'Bei Praktikanten aus der FWKO-App: Foto antippen vergrößert es. Darunter, was die Freiwilligenkoordination eingetragen hat (nur ansehen). „FWKO erinnern“ schickt der FWKO eine WhatsApp mit fertigem Text. Rückfrage „Auch hier ausscheiden?“: Ja oder Nein, bleibt.'], ['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
     abend: [['Gruppen nach Zusage', 'Die Namen stehen in „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Antippen öffnet oder schließt eine Gruppe, rechts steht die Anzahl.'], ['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin. Beim Abschließen wird es in Drive abgelegt; die einzelnen Unterschrift-Bilder werden in der Nacht gelöscht, das PDF bleibt.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
@@ -3226,6 +3384,28 @@
     'person-neu': () => { S.modal = { typ: 'person' }; render(); },
     'person-bearbeiten': (el) => { S.modal = { typ: 'person', id: el.dataset.id }; render(); },
     community: (el) => { S.modal = { typ: 'community', id: el.dataset.id }; render(); },
+    'fwko-erinnern': (el) => { S.modal = { typ: 'fwko-erinnern', id: el.dataset.id }; render(); },
+    'fwko-bild': (el) => bildZeigen(el.dataset.id),
+    'fwko-ja': (el) => {
+      const p = person(el.dataset.id), b = fwkoBeendet(p); if (!p || !b) return;
+      const kopie = zeilenKopie('Personen', [p]);
+      const geloescht = /gelöscht/.test(b.grund || '');
+      const grund = GRUENDE.indexOf(b.grund) >= 0 ? b.grund : 'Sonstiges';
+      const kommentar = grund === 'Sonstiges' ? [geloescht ? 'Fehleintrag (in der FWKO-App gelöscht)' : b.grund, b.kommentar].filter(Boolean).join(' – ') : (b.kommentar || '');
+      aendern('Personen', { ID: p.ID, Status: 'Ausgeschieden', Ende_am: heute(), Ende_Grund: grund, Ende_Kommentar: kommentar, Telefon: '', FWKO_Beendet: JSON.stringify(Object.assign({}, b, { antwort: 'ja' })) });
+      toast(p.Vorname + ': auch hier ausgeschieden.', 'Rückgängig', () => wiederherstellen(kopie)); render();
+    },
+    'fwko-nein': (el) => {
+      const p = person(el.dataset.id), b = fwkoBeendet(p); if (!p || !b) return;
+      aendern('Personen', { ID: p.ID, FWKO_Beendet: JSON.stringify(Object.assign({}, b, { antwort: 'nein' })) });
+      toast(p.Vorname + ' bleibt hier (Kennzeichen „in FWKO beendet“).'); render();
+    },
+    'fwko-wieder': async (el) => {
+      const p = person(el.dataset.id), b = fwkoBeendet(p); if (!p || !b) return;
+      if (!(await frage(p.Vorname + ' bei der FWKO wieder aufnehmen?\n\nDie FWKO-App setzt die Person wieder auf „In Aufnahme“.', 'Wieder aufnehmen'))) return;
+      aendern('Personen', { ID: p.ID, FWKO_Beendet: JSON.stringify(Object.assign({}, b, { antwort: 'wieder' })) });
+      toast('Die FWKO-App nimmt ' + p.Vorname + ' wieder auf.'); render();
+    },
     abschliessen: (el) => { S.modal = { typ: 'abschliessen', id: el.dataset.id }; render(); },
     ausscheiden: (el) => { S.modal = { typ: 'ausscheiden', id: el.dataset.id }; render(); },
     anf: (el) => { if (fwkoPflegt(person(el.dataset.id))) { toast('Diese Haken pflegt die Freiwilligenkoordination in der FWKO-App.'); return; } anfUmschalten(el.dataset.id, el.dataset.aid); render(); },
@@ -3643,6 +3823,16 @@
       if (!m.id) location.hash = '#/person/' + row.ID;
       toast('Gespeichert.');
     },
+    'fwko-erinnern': (f) => {
+      const text = String(f.get('text') || '').trim(), n = telefonWa(fwkoTelefon());
+      window.open('https://wa.me/' + (n || '') + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    },
+    'einst-fwko': (f) => {
+      const r = telFormat(f.get('Tel_Land'), f.get('Telefon'));
+      if (!r.ok) { toast(r.fehler); return false; }
+      einstellungenSpeichern({ FWKO_Telefon: r.wert });
+      return false;
+    },
     community: (f) => { aendern('Personen', { ID: S.modal.id, Status: 'In Ausbildung', Community_Eintritt: f.get('datum') }); toast('Status: In Ausbildung'); },
     abschliessen: (f) => { aendern('Personen', { ID: S.modal.id, Status: 'Abgeschlossen', Ende_am: f.get('datum'), Telefon: '' }); toast('Abgeschlossen. Glückwunsch!'); },
     ausscheiden: (f) => {
@@ -3980,6 +4170,7 @@ $app.addEventListener('submit', (e) => {
     S.vollAm = lade(LS.voll, 0);
     S.queue = lade(LS.queue, []);
     S.fehlerOps = lade(LS.fehler, []);
+    S.fotos = lade('volo.fotos', {}) || {}; S.gross = {};
     S.letzterSync = lade(LS.sync, null);
     S.entsperrt = sessionStorage.getItem('volo.offen') === '1';
     if (S.auth) aufbauen();
