@@ -4,9 +4,17 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.22.2';
+  const APP_VERSION = '0.23.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.23.0', datum: '2026-12-16', punkte: [
+      'Mehr → Erinnerungen: Jede Karte zeigt jetzt, wann woran erinnert wird und wer es bekommt.',
+      'Der Admin stellt das über das Zahnrad rechts oben ein: Zeitpunkte und „Wer bekommt es?“. „Standard“ setzt ein Thema zurück.',
+      'Neu einstellbar: wie oft Überfälliges nochmal kommt, DSGVO/KI-Erinnerung, Kursanmeldung, Übungs-Erinnerung (Vortag oder 2 Tage vorher), Aufgaben, Stunden.',
+      'Benachrichtigung antippen öffnet direkt das Ziel: eine neue Aufgabe öffnet genau diese Aufgabe. Hat die Morgen-Zusammenfassung nur einen Punkt, öffnet sie die Person, Übung oder Aufgabe.',
+      'Stunden: Unter der großen Zahl steht klein die Gesamtsumme mit Übungen.',
+      '„Neu aus dem Erstgespräch“ steht unter „Aktuell“ nur noch 24 Stunden. Mit „Gesehen ✓“ verschwindet der Hinweis für dich sofort (auf diesem Handy).',
+    ] },
     { v: '0.22.2', datum: '2026-12-16', punkte: [
       'Benachrichtigung antippen öffnet jetzt sicher die richtige Person oder Übung. Ist sie am Handy noch nicht da, holt die App kurz die neuesten Daten („Wird geladen …“) statt „gibt es nicht (mehr)“ zu zeigen.',
     ] },
@@ -186,7 +194,7 @@
   ];
   const NEU_IN_VERSION = VERSIONEN[0].punkte;
   const LS_PUB = 'volo.pub.ich';
-  const LS = { server: 'volo.server', stand: 'volo.stand', voll: 'volo.voll', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
+  const LS = { gesehen: 'volo.gesehen', server: 'volo.server', stand: 'volo.stand', voll: 'volo.voll', queue: 'volo.queue', auth: 'volo.auth', pin: 'volo.pin', schrift: 'volo.schrift', version: 'volo.version', sync: 'volo.sync', fehler: 'volo.fehler' };
   const SCHLUESSEL = { Taetigkeit_Personen: ['Taetigkeit_ID', 'Nutzer_ID'] };
   const ARTEN = ['Block 1', 'Block 2', 'Übungstag', 'Prüfung'];
   const ERFOLG = { 'Block 1': ['teilgenommen', 'bestanden'], 'Block 2': ['teilgenommen', 'bestanden'], 'Übungstag': ['teilgenommen', 'bestanden'], 'Prüfung': ['bestanden'] };
@@ -326,6 +334,7 @@
 
   // ── Icons ────────────────────────────────────────────────────
   const ICON = {
+    zahnrad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     haus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
     leute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2 .3 3.5 1.9 4 4.5"/></svg>',
     kalender: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>',
@@ -959,6 +968,24 @@
   function waLink(p, text) { const n = telefonWa(p.Telefon); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(text) : ''; }
   function smsLink(p, text) { const n = String(p.Telefon || '').replace(/[^0-9+]/g, ''); return n ? 'sms:' + n + '?body=' + encodeURIComponent(text) : ''; }
 
+  // Seit 0.23.0: „Neu aus dem Erstgespräch“ nur 24 Stunden ab dem Eintreffen hier (Angelegt_am), „Gesehen ✓“ je Handy
+  const NEU_STUNDEN = 24;
+  function gesehenListe() {
+    const l = lade(LS.gesehen, {}) || {}, grenze = Date.now() - 4 * 86400000;
+    Object.keys(l).forEach((k) => { if (l[k] < grenze) delete l[k]; });
+    return l;
+  }
+  function ankunft(p, st) {
+    const a = String(p.Angelegt_am || '');
+    if (/T\d{2}:\d{2}/.test(a)) return new Date(a).getTime();
+    const d = /^\d{4}-\d{2}-\d{2}/.test(a) ? a.slice(0, 10) : String(st.erst || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + 'T00:00:00').getTime() : null;
+  }
+  function fwkoNeu(p, st) {
+    if (!st.erst || gesehenListe()[p.ID]) return false;
+    const t = ankunft(p, st);
+    return t !== null && Date.now() - t < NEU_STUNDEN * 3600000;
+  }
   function aufgabenAktuell() {
     const liste = [];
     aktivePersonen().forEach((p) => {
@@ -976,7 +1003,7 @@
             if (t <= 1) liste.push({ p: p, st: 'open', wann: 'Info', titel: 'Freigegeben für Dienste', sub: name(p) + ' · alle Unterlagen da · weitere Dienste über die Dienstplanung', typ: 'fwko-info', frist: heute() });
             else liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Alles da · noch nicht weitergeleitet', sub: name(p) + ' · alles da seit ' + kurz(st.alleDaSeit) + ' (' + tageText(t) + ')', typ: 'fwko-erinnern', frist: heute() });
           } else if (alt !== null && alt >= 21) liste.push({ p: p, st: 'due', wann: 'jetzt', titel: 'Bei der FWKO seit 3 Wochen unverändert', sub: name(p) + ' · zuletzt geändert ' + kurz(st.geaendert || st.erst), typ: 'fwko-erinnern', frist: heute() });
-          else if (st.erst && seitTagen(st.erst) <= 3) liste.push({ p: p, st: 'open', wann: 'neu', titel: 'Neu aus dem Erstgespräch', sub: name(p) + ' · Erstgespräch ' + langTag(st.erst) + ' · bei der FWKO', typ: 'fwko-info', frist: heute() });
+          else if (fwkoNeu(p, st)) liste.push({ p: p, st: 'open', wann: 'neu', titel: st.quelle === 'von Hand' ? 'Neu von der FWKO' : 'Neu aus dem Erstgespräch', sub: name(p) + ' · ' + (st.quelle === 'von Hand' ? 'angelegt ' : 'Erstgespräch ') + langTag(st.erst) + ' · bei der FWKO', typ: 'fwko-neu', frist: heute() });
         }
       }
       if (p.Status === 'Interessent' && !vonFwko(p) && pk.length && pk.every((x) => x.st === 'ok')) {
@@ -1087,7 +1114,7 @@
         case 'person': html = seitePerson(r[1]); break;
         case 'abend': html = r[1] ? seiteAbend(r[1]) : seiteAbende(); break;
         case 'stunden': html = seiteStunden(); break;
-        case 'aufgaben': html = seiteAufgaben(); break;
+        case 'aufgaben': html = r[1] ? zielAufgabe(r[1]) : seiteAufgaben(); break;
         case 'historie': html = seiteHistorie(); break;
         case 'verlauf': html = seiteVerlauf(); break;
         case 'termine': html = seiteTermine(); break;
@@ -1334,6 +1361,9 @@
       neben = zp;
     } else if (a.typ === 'fwko-info') {
       haupt = zp;
+    } else if (a.typ === 'fwko-neu') {
+      haupt = zp;
+      neben = '<button class="dezent gesehen-knopf" data-act="gesehen" data-id="' + p.ID + '">Gesehen ✓</button>';
     } else if (a.typ === 'fwko-frage') {
       haupt = kannSchreiben() ? '<button class="knopf haupt klein-k" data-act="fwko-ja" data-id="' + p.ID + '">Ja, auch hier</button><button class="knopf klein-k" data-act="fwko-nein" data-id="' + p.ID + '">Nein, bleibt</button>' : '';
       neben = zp;
@@ -1490,7 +1520,7 @@
   function zielFehlt(art, id, zurueck, text, warum) {
     const key = art + ':' + id;
     if (!S.zielSuche || S.zielSuche.key !== key) S.zielSuche = { key: key, seit: Date.now(), versuche: 0 };
-    const z = S.zielSuche, titel = art === 'abend' ? 'Übung' : 'Person';
+    const z = S.zielSuche, titel = art === 'abend' ? 'Übung' : art === 'aufgabe' ? 'Aufgabe' : 'Person';
     if (Date.now() - z.seit < ZIEL_WARTEN_MS && navigator.onLine !== false) {
       if (!z.timer && !z.laeuft) z.timer = setTimeout(zielNachladen, z.versuche ? Math.min(3000, Math.max(0, ZIEL_WARTEN_MS - (Date.now() - z.seit))) : 0);
       return kopf(titel, 'wird geladen …', { zurueck: zurueck }) + '<main class="inhalt"><div class="karte ziel-laden" role="status"><div class="fett">Einen Moment bitte …</div>' +
@@ -1500,9 +1530,23 @@
       '<div class="knopfreihe" style="justify-content:center"><button class="knopf" data-act="ziel-nochmal">Nochmal laden</button><a class="knopf" href="' + zurueck + '">Zur Liste</a></div></div></main>';
   }
 
+  // Seit 0.23.0: #/aufgaben/<ID> (aus der Benachrichtigung) öffnet genau diese Aufgabe im richtigen Reiter
+  function zielAufgabe(id) {
+    const au = D().Aufgaben.find((a) => a.ID === id);
+    if (!au) return zielFehlt('aufgabe', id, '#/aufgaben', 'Diese Aufgabe gibt es nicht (mehr).', 'Vielleicht wurde sie inzwischen gelöscht.');
+    S.zielSuche = null;
+    S.aufgBereich = aufgBereich(au);
+    S.aufgabenTab = au.Erledigt_am ? 'erledigt' : au.An_Nutzer === S.auth.ich.ID ? 'meine' : 'offen';
+    S.aufgEinstieg = false;
+    try { history.replaceState(null, '', '#/aufgaben'); aktHash = '#/aufgaben'; if (navStapel.length) navStapel[navStapel.length - 1] = '#/aufgaben'; } catch (e) { /* egal */ }
+    S.modal = kannSchreiben('aufgaben') ? { typ: 'aufgabe', id: au.ID } : { typ: 'hint', text: au.Titel + (au.Faellig_am ? ' · bis ' + lang(au.Faellig_am) : '') + (au.Beschreibung ? '\n' + au.Beschreibung : '') };
+    return seiteAufgaben();
+  }
+
   // ── Personenkarte ───────────────────────────────────────────
   function seitePerson(id) {
     const p = person(id);
+    const zielHl = route()[2] || ''; // seit 0.23.0: Ziel aus der Benachrichtigung (z. B. DSGVO/KI) hervorheben
     if (!p) return zielFehlt('person', id, '#/volontaere', 'Diese Person gibt es nicht (mehr).', 'Vielleicht wurde sie inzwischen gelöscht (z. B. eine Testperson aus der FWKO).');
     const pk = punkte(p);
     const schreib = kannSchreiben();
@@ -1540,7 +1584,7 @@
         if (x.anf) {
           const e = erledigung(p.ID, x.anf.ID);
           const hakenSchreib = schreib && !fwkoPflegt(p);
-          h += '<div class="zeile" style="padding:0.55rem 0;' + trenn + '"><button class="haken ' + (e ? 'an' : '') + '" ' + (hakenSchreib ? 'data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '"' : 'disabled') + ' aria-label="' + esc(x.anf.Name) + (e ? ' erledigt' : ' offen') + '">' + (e ? '✓' : '') + '</button>' +
+          h += '<div class="zeile' + (zielHl && zielHl === x.anf.ID ? ' ziel-hl' : '') + '" style="padding:0.55rem 0;' + trenn + '"><button class="haken ' + (e ? 'an' : '') + '" ' + (hakenSchreib ? 'data-act="anf" data-id="' + p.ID + '" data-aid="' + x.anf.ID + '"' : 'disabled') + ' aria-label="' + esc(x.anf.Name) + (e ? ' erledigt' : ' offen') + '">' + (e ? '✓' : '') + '</button>' +
             '<div class="wachsen"><div class="fett">' + esc(x.anf.Name) + '</div><div class="klein t-' + x.st + '">' + (e ? 'erledigt am ' + lang(e.Erledigt_am) + (hakenSchreib ? ' <button class="dezent mini-link" data-act="erl-datum" data-eid="' + e.ID + '">Datum ändern</button>' : '') : esc(x.text)) + '</div></div></div>';
         } else {
           h += terminBlock(p, x, trenn, schreib);
@@ -1740,7 +1784,7 @@
       ('<div class="knopfreihe"><a class="knopf haupt klein-k" href="#/abend/' + a.ID + '">Starten</a>' + (kannSchreiben('uebung') ? '<button class="knopf klein-k" data-act="qr" data-id="' + a.ID + '">QR-Code</button>' : '') + '</div>') + '</div>';
   }
   // Seit 0.17.0: Übung morgen oben angepinnt, bis Mitternacht. Nach dem Verschicken grün mit Vermerk.
-  function erinnertAm(a) { const e = String(a.Erinnert_am || ''); return e && e.slice(0, 10) >= addTage(a.Datum, -1) ? e : ''; }
+  function erinnertAm(a) { const e = String(a.Erinnert_am || ''); return e && e.slice(0, 10) >= addTage(a.Datum, -(einstellung('Erinnerung_Uebung_Tage', '1') === '2' ? 2 : 1)) ? e : ''; }
   function morgenKarte(a) {
     const zs = zusageZahlen(a.ID);
     const e = erinnertAm(a);
@@ -1864,7 +1908,7 @@
     h += '<div class="monat"><button data-act="monat" data-d="-1" aria-label="Vormonat">‹</button><span class="gross">' + MONATE[+mm - 1] + ' ' + jj + '</span><button data-act="monat" data-d="1" aria-label="Nächster Monat">›</button></div>';
     h += '<div class="wahlzeile">' + wahl('std-person', 'Person', [['', 'Alle Personen']].concat(nutzer.map((n) => [n.ID, n.Name])), S.stdPerson || '') + '</div>';
     // Summen pro Person
-    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Die große Zahl sind die Zusatz-Tätigkeiten: Die kommen ins PDF und werden gebucht. Übungen, bei denen die Person im Team war, stehen darunter nur zur Info – sie sind über die Anwesenheitsliste der Übung schon gebucht. Jeder kann die Stunden jeder Person versenden und als übermittelt markieren.') + '</div><div class="karte" style="gap:0">';
+    h += '<div class="abschnitt">Summe ' + MONATE[+mm - 1] + info('Die große Zahl sind die Zusatz-Tätigkeiten: Die kommen ins PDF und werden gebucht. Übungen, bei denen die Person im Team war, stehen darunter nur zur Info – sie sind über die Anwesenheitsliste der Übung schon gebucht. „gesamt“ = Zusatz-Tätigkeiten und Übungen zusammen, nur zum Überblick. Jeder kann die Stunden jeder Person versenden und als übermittelt markieren.') + '</div><div class="karte" style="gap:0">';
     const sichtbar = S.stdPerson ? nutzer.filter((n) => n.ID === S.stdPerson) : nutzer;
     sichtbar.forEach((n, i) => {
       const rows = tp.filter((x) => x.Nutzer_ID === n.ID && S.idx.taet[x.Taetigkeit_ID] && String(S.idx.taet[x.Taetigkeit_ID].Datum).slice(0, 7) === m);
@@ -1876,7 +1920,7 @@
       h += '<div class="zeile" style="padding:0.6rem 0;flex-wrap:wrap;' + (i < sichtbar.length - 1 ? 'border-bottom:1px solid #EEE' : '') + '"><div class="wachsen" style="min-width:9rem"><div class="fett">' + esc(n.Name) + '</div><div class="klein">' + rows.length + ' Tätigkeit' + (rows.length === 1 ? '' : 'en') + (rows.length ? ' · zu übermitteln' : '') + (alle ? ' · übermittelt ' + kurz(rows[0].Uebermittelt_am) + (rows[0].Uebermittelt_von ? ' von ' + esc(rows[0].Uebermittelt_von) : '') : '') + '</div>' +
         (ueb.length ? '<div class="klein">' + ueb.length + ' Übung' + (ueb.length === 1 ? '' : 'en') + ' (' + stundenText(summeU) + ') · über Anwesenheitsliste gebucht</div>' : '') +
         (nichtVersendet.length ? '<div style="margin-top:0.2rem">' + pillUmbruch('due', nichtVersendet.length === 1 ? 'Liste ' + kurz(nichtVersendet[0].Datum) + ' nicht versendet' : nichtVersendet.length + ' Listen nicht versendet') + '</div>' : '') + '</div>' +
-        '<span class="gross">' + stundenText(summeZ) + '</span>' +
+        '<span class="std-summe"><span class="gross">' + stundenText(summeZ) + '</span><span class="std-gesamt">gesamt ' + stundenText(summeZ + summeU) + '</span></span>' +
         (rows.length && kannSchreiben('stunden') ? '<button class="knopf klein-k' + (alle ? '' : ' haupt') + '" data-act="pdf-stunden" data-id="' + n.ID + '" data-monat="' + m + '">PDF</button>' : '') +
         (rows.length && !alle && kannSchreiben('stunden') ? '<button class="knopf klein-k" data-act="uebermittelt" data-id="' + n.ID + '" aria-label="Ohne PDF als übermittelt markieren">✓</button>' : '') + (alle ? (kannSchreiben('stunden') ? '<button class="pill s-ok pill-knopf" data-act="uebermittelt-zurueck" data-id="' + n.ID + '" title="Zurücknehmen">✓ erledigt</button>' : pill('ok', 'erledigt')) : '') + '</div>';
     });
@@ -2036,6 +2080,72 @@
     let r = {}; try { r = JSON.parse(einstellung('Push_Regeln', '{}')) || {}; } catch (e) { r = {}; }
     const o = {}; PUSH_THEMEN.forEach((t) => { o[t[0]] = Array.isArray(r[t[0]]) ? r[t[0]].filter((x) => PUSH_ROLLEN.indexOf(x) >= 0) : (t[3] || PUSH_ROLLEN).slice(); }); return o;
   }
+  // ── Erinnerungen (seit 0.23.0) ────────────────────────────
+  const ERI_UEBER = [['mo', 'jeden Montag'], ['mo-do', 'Montag und Donnerstag'], ['taeglich', 'jeden Tag'], ['nie', 'nicht wiederholen']];
+  const ERI_ANMELD = [['14,3', '14 und 3 Tage vorher'], ['21,7,3', '21, 7 und 3 Tage vorher'], ['7,3', '7 und 3 Tage vorher'], ['3', 'nur 3 Tage vorher']];
+  const ERI_UEBUNG = [['1', 'am Vortag'], ['2', '2 Tage vorher']];
+  const ERI_AUFG = [['vortag', 'am Vortag und am Tag selbst'], ['tag', 'nur am Tag selbst']];
+  const ERI_STUNDEN = [['1,5', 'am 1. und am 5.'], ['1', 'nur am 1.'], ['1,10', 'am 1. und am 10.']];
+  const ERI_UHR = Array.from({ length: 17 }, (_, i) => pad(i + 5) + ':00').map((u) => [u, u + ' Uhr']);
+  function eriText(liste, v) { const o = liste.find((x) => x[0] === String(v)); return o ? o[1] : String(v); }
+  function dsgvoStandard() { const a = D().Anforderungen.find((x) => /DSGVO/.test(x.Name || '')); return String(zahl(a && a.Erinnerung_Tage) || 14); }
+  function eriWerte() {
+    return {
+      Erinnerung_Uhrzeit: einstellung('Erinnerung_Uhrzeit', '07:00'), Erinnerung_Ueberfaellig: einstellung('Erinnerung_Ueberfaellig', 'mo'),
+      Erinnerung_DSGVO_Tage: einstellung('Erinnerung_DSGVO_Tage', dsgvoStandard()), Anmeldung_Erinnerung_Tage: einstellung('Anmeldung_Erinnerung_Tage', '14,3'),
+      Erinnerung_Uebung_Tage: einstellung('Erinnerung_Uebung_Tage', '1'), Export_nicht_versendet_Tage: einstellung('Export_nicht_versendet_Tage', '2'),
+      Erinnerung_Aufgaben: einstellung('Erinnerung_Aufgaben', 'vortag'), Erinnerung_Stunden_Tage: einstellung('Erinnerung_Stunden_Tage', '1,5'),
+    };
+  }
+  function eriStandard() {
+    return { Erinnerung_Uhrzeit: '07:00', Erinnerung_Ueberfaellig: 'mo', Erinnerung_DSGVO_Tage: dsgvoStandard(), Anmeldung_Erinnerung_Tage: '14,3', Erinnerung_Uebung_Tage: '1',
+      Export_nicht_versendet_Tage: '2', Erinnerung_Aufgaben: 'vortag', Erinnerung_Stunden_Tage: '1,5' };
+  }
+  function eriTitel(t) { if (t === 'morgen') return 'Morgen-Zusammenfassung'; const x = PUSH_THEMEN.find((y) => y[0] === t); return x ? x[1] : t; }
+  function eriZeilen(t) {
+    const w = eriWerte();
+    const tage = (n) => n + (String(n) === '1' ? ' Tag' : ' Tage');
+    switch (t) {
+      case 'morgen': return [['Uhrzeit', w.Erinnerung_Uhrzeit + ' Uhr, nur wenn etwas ansteht'], ['Überfälliges', eriText(ERI_UEBER, w.Erinnerung_Ueberfaellig) + (w.Erinnerung_Ueberfaellig === 'nie' ? '' : ' nochmal')]];
+      case 'fristen': return [['DSGVO/KI', tage(w.Erinnerung_DSGVO_Tage) + ' nach der Community; fällig 30 Tage nach „Daten weitergeleitet“'],
+        ['Kurs­anmeldung', eriText(ERI_ANMELD, w.Anmeldung_Erinnerung_Tage).replace('vorher', 'vor Anmeldeschluss') + ', dazu am Vortag und am Tag selbst'], ['Ergebnis', 'am Tag nach Kurs bzw. Prüfung']];
+      case 'uebung': return [[w.Erinnerung_Uebung_Tage === '2' ? '2 Tage vorher' : 'Vortag', 'Erinnerung an die Community (entfällt, wenn verschickt)'], ['Am Tag', 'QR-Code bereithalten']];
+      case 'versand': return [['Wann', tage(w.Export_nicht_versendet_Tage) + ' nach dem Abschließen']];
+      case 'aufgaben': return [['Wann', eriText(ERI_AUFG, w.Erinnerung_Aufgaben)]];
+      case 'stunden': return [['Wann', eriText(ERI_STUNDEN, w.Erinnerung_Stunden_Tage) + ' des Monats, für den Vormonat']];
+      case 'neue_aufgabe': return [['Wann', 'sofort · öffnet die Aufgabe']];
+      case 'erstgespraech': return [['Wann', 'sofort · öffnet die Personenkarte']];
+      default: return [];
+    }
+  }
+  function eriKarte(t) {
+    const titel = eriTitel(t), rollen = t === 'morgen' ? null : pushRegeln()[t];
+    return '<div class="karte eri-karte"><div class="zeile"><div class="fett wachsen">' + esc(titel) + '</div>' +
+      (istAdmin() ? '<button class="zahnrad" data-act="eri-einstellen" data-t="' + t + '" aria-label="' + esc(titel) + ' einstellen">' + ICON.zahnrad + '</button>' : '') + '</div>' +
+      eriZeilen(t).map((z) => '<div class="eri-wann"><b>' + esc(z[0]) + '</b><span>' + esc(z[1]) + '</span></div>').join('') +
+      (rollen ? '<div class="eri-an">an: ' + esc(rollen.length ? rollen.map((r) => r === 'Support' ? 'Support (Team)' : r).join(' · ') : 'niemand') + (rollen.indexOf(S.auth.ich.Rolle) >= 0 ? ' · <b>auch du</b>' : '') + '</div>' : '') + '</div>';
+  }
+  function eriFenster(t) {
+    const w = eriWerte();
+    const sel = (label, name, opts, hinweis) => auswahlFeld(label, name, opts, w[name]) + (hinweis ? '<div class="klein" style="margin-top:-0.4rem">' + esc(hinweis) + '</div>' : '');
+    const fest = (label, text) => '<div class="feld">' + esc(label) + '<div style="font-weight:600;font-size:1.02rem">' + esc(text) + '</div></div>';
+    const dsgvo = ['7', '10', '14', '21']; if (dsgvo.indexOf(w.Erinnerung_DSGVO_Tage) < 0) dsgvo.push(w.Erinnerung_DSGVO_Tage);
+    const liste = ['1', '2', '3', '4', '5', '7']; if (liste.indexOf(w.Export_nicht_versendet_Tage) < 0) liste.push(w.Export_nicht_versendet_Tage);
+    let f = '';
+    if (t === 'morgen') f = sel('Uhrzeit', 'Erinnerung_Uhrzeit', ERI_UHR, 'Kommt nur, wenn etwas ansteht.') + sel('Was überfällig ist, nochmal erinnern', 'Erinnerung_Ueberfaellig', ERI_UEBER);
+    else if (t === 'fristen') f = sel('DSGVO/KI-Schulung: erinnern nach der Community', 'Erinnerung_DSGVO_Tage', dsgvo.map((n) => [n, n + ' Tage danach']), 'Fällig bleibt 30 Tage nach „Daten weitergeleitet“.') +
+      sel('Kursanmeldung erinnern', 'Anmeldung_Erinnerung_Tage', ERI_ANMELD, 'Dazu immer am Vortag und am Tag selbst.') + fest('Ergebnis eintragen', 'am Tag nach Kurs bzw. Prüfung');
+    else if (t === 'uebung') f = sel('Erinnerung an die Community', 'Erinnerung_Uebung_Tage', ERI_UEBUNG, 'Entfällt, sobald „Erinnerung verschickt“ ist.') + fest('QR-Code bereithalten', 'am Tag der Übung');
+    else if (t === 'versand') f = sel('Erinnern', 'Export_nicht_versendet_Tage', liste.map((n) => [n, n + (n === '1' ? ' Tag' : ' Tage') + ' nach dem Abschließen']));
+    else if (t === 'aufgaben') f = sel('Erinnern', 'Erinnerung_Aufgaben', ERI_AUFG);
+    else if (t === 'stunden') f = sel('Erinnern (für den Vormonat)', 'Erinnerung_Stunden_Tage', ERI_STUNDEN);
+    else f = fest('Erinnern', t === 'neue_aufgabe' ? 'sofort · öffnet die Aufgabe' : 'sofort · öffnet die Personenkarte');
+    const regeln = pushRegeln();
+    const wer = t === 'morgen' ? '' : '<div class="feld">Wer bekommt es?<div class="seg-wahl" role="group" aria-label="Wer bekommt es?">' + PUSH_ROLLEN.map((r) =>
+      '<label><input type="checkbox" class="sr" name="rolle" value="' + esc(r) + '"' + (regeln[t].indexOf(r) >= 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>').join('') + '</div></div>';
+    return fenster(eriTitel(t), '<form data-form="einst-eri" style="display:flex;flex-direction:column;gap:0.75rem"><div class="klein">Einstellen · gilt für alle</div>' + f + wer +
+      '<div class="knopfreihe" style="align-items:center"><button class="dezent" type="button" data-act="eri-standard" style="flex:none">Standard</button><button class="knopf haupt" type="submit">Speichern</button></div></form>');
+  }
   function seiteMehr(teil) {
     const eintrag = (href, text, extra) => '<a href="' + href + '"><span class="wachsen">' + text + (extra ? '<span class="klein" style="display:block;font-weight:500">' + esc(extra) + '</span>' : '') + '</span><span class="pfeil">›</span></a>';
     const bereich = MEHR_BEREICHE.find((b) => b[0] === teil && b[3]() && !b[4]);
@@ -2061,21 +2171,11 @@
         feld('Hinweis „Anwesenheitsliste nicht versendet“ nach … Tagen', 'Export_nicht_versendet_Tage', einstellung('Export_nicht_versendet_Tage', '2'), 'number', 'min="1" max="30" required inputmode="numeric"') +
         '<button class="knopf haupt breit" type="submit">Speichern</button></form>';
     } else if (teil === 'erinnern') {
-      const regeln = pushRegeln(), uhr = einstellung('Erinnerung_Uhrzeit', '07:00');
-      if (istAdmin()) {
-        h += '<form data-form="einst-fwko" class="karte" style="gap:0.6rem" novalidate><div class="fett">Handynummer der FWKO</div><div class="klein">Für „FWKO erinnern“ auf der Personenkarte und unter „Aktuell“: öffnet WhatsApp an diese Nummer.</div>' +
-          telefonFeld(fwkoTelefon()) + '<button class="knopf haupt breit" type="submit">Nummer speichern</button></form>';
-        h += '<div class="klein">Gilt für alle Geräte mit eingeschalteten Benachrichtigungen. Einstellen kann nur der Admin, braucht Internet.</div>' +
-          '<form data-form="einst-push" style="display:flex;flex-direction:column;gap:0.625rem"><div class="karte">' + auswahlFeld('Uhrzeit der Morgen-Zusammenfassung', 'Erinnerung_Uhrzeit', Array.from({ length: 17 }, (_, i) => pad(i + 5) + ':00').map((u) => [u, u + ' Uhr']), uhr) +
-          '<div class="klein">Kommt nur, wenn etwas ansteht.</div></div>' +
-          '<div class="abschnitt">Wer bekommt was?</div>' + PUSH_THEMEN.map((t) => '<div class="karte" style="gap:0.45rem"><div><div class="fett">' + esc(t[1]) + '</div><div class="klein">' + esc(t[2]) + '</div></div><div class="auswahl">' +
-            PUSH_ROLLEN.map((r) => '<label class="chip"><input type="checkbox" name="' + t[0] + '" value="' + esc(r) + '"' + (regeln[t[0]].indexOf(r) >= 0 ? ' checked' : '') + ' style="accent-color:#C8001A">' + esc(r === 'Support' ? 'Support (Team)' : r) + '</label>').join('') + '</div></div>').join('') +
-          '<button class="knopf haupt breit" type="submit">Speichern</button></form>';
-      } else {
-        const meine = PUSH_THEMEN.filter((t) => regeln[t[0]].indexOf(S.auth.ich.Rolle) >= 0);
-        h += '<div class="karte"><div>Morgen-Zusammenfassung um <b>' + esc(uhr) + ' Uhr</b>, wenn etwas ansteht.</div><div class="klein">Festgelegt vom Admin. Einschalten auf diesem Handy unter „Mein Gerät“.</div></div>' +
-          '<div class="abschnitt">Du bekommst</div><div class="karte">' + (meine.length ? '<ul style="margin:0;padding-left:1.1rem">' + meine.map((t) => '<li>' + esc(t[1]) + '</li>').join('') + '</ul>' : '<div class="klein">Für deine Rolle sind keine Benachrichtigungen eingestellt.</div>') + '</div>';
-      }
+      // Seit 0.23.0: Karten zeigen für alle, wann und an wen erinnert wird; der Admin stellt über das Zahnrad ein
+      if (istAdmin()) h += '<button class="bearb-zeile" data-act="eri-fwko" style="background:#fff;border-radius:16px;padding:0.75rem 0.875rem;min-height:3.5rem"><span class="wachsen"><span class="fett" style="display:block">Handynummer der FWKO</span><span class="klein">' + esc(fwkoTelefon() || 'noch nicht eingetragen') + ' · für „FWKO erinnern“</span></span><span class="stift-hinweis" aria-hidden="true">' + ICON.stift + '</span></button>';
+      h += '<div class="klein">' + (istAdmin() ? 'Gilt für alle Geräte mit eingeschalteten Benachrichtigungen. Einstellen über das Zahnrad, braucht Internet.' : 'Festgelegt vom Admin. Einschalten auf diesem Handy unter „Mein Gerät“.') + '</div>';
+      h += eriKarte('morgen');
+      h += '<div class="abschnitt">Wann und an wen</div>' + PUSH_THEMEN.map((t) => eriKarte(t[0])).join('');
     } else if (teil === 'vorlagen') {
       h += menue([eintrag('#/termine', 'Terminkatalog', 'Kurse, Übungstage, Prüfungen mit Anmeldeschluss'), eintrag('#/vorlagen', 'Nachrichtenvorlagen', 'Texte für Erinnerungen und Einladungen')]);
     } else if (teil === 'auswertungen') {
@@ -2506,6 +2606,7 @@
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt den Stand: grün = aktuell, gelb = Änderungen warten, grau = offline. Sobald Netz da ist, wird automatisch abgeglichen. Antippen gleicht sofort ab.'],
       ['Mehrere gleichzeitig', 'Ihr könnt zu zweit oder zu dritt gleichzeitig eintragen, auch mehrere Dinge schnell hintereinander. Die App gleicht etwa alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden – dann siehst du, was die anderen eingetragen haben. Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen. Nur wenn jemand genau dasselbe Feld inzwischen geändert hat, bleibt der neuere Wert; deine Änderung steht dann im Verlauf als „nicht übernommen“.']]],
     ['Aktuell', [
+      ['Neu aus dem Erstgespräch', 'Kommt eine neue Person über die FWKO (vom Tablet oder in der FWKO von Hand angelegt), steht sie 24 Stunden lang unter „Aktuell“. Mit „Gesehen ✓“ verschwindet der Hinweis für dich sofort – die anderen sehen ihn weiter, bis sie selbst tippen. Das merkt sich das Handy: Auf einem zweiten Handy tippst du es dort nochmal. Die Person bleibt natürlich unter „Volontäre“.'],
       ['Was ansteht', 'Oben steht die heutige Übung mit „Starten“ und „QR-Code“, am Vortag einer Übung zusätzlich die Karte „Morgen“ mit „Erinnerung schicken“. Nach dem Verschicken wird sie grün („Erinnerung verschickt“, wer und wann) und bleibt bis Mitternacht stehen. Darunter alle Fristen der Volontäre – sortiert nach interner Dringlichkeit: DSGVO/KI vor Kursen und Prüfung vor Uniform.'],
       ['Wartende Änderungen', 'Den Punkt oben antippen: Dort steht, wie viele Änderungen noch am Handy warten und wofür. „Jetzt abgleichen“ sendet sofort.'],
       ['Zähler und Filter', '„überfällig · diese Woche · später“ antippen zeigt nur diese Punkte. Mit den Auswahllisten zeigst du nur einen Bereich oder sortierst nach Datum oder Person.'],
@@ -2539,7 +2640,7 @@
       ['Anwesenheitsverlauf', 'Wer bei den letzten 10 Übungen da war, Quote und Trend. Export als Tabelle.']]],
     ['Stunden', [
       ['Eintragen', '„+ Tätigkeit“: Datum, Von/Bis (Stunden rechnen sich selbst), was gemacht wurde und wer dabei war. Gemeinsame Tätigkeiten zählen für jede beteiligte Person.'],
-      ['Übungen', 'Stunden aus Übungen zählen für alle, die im Team der Übung stehen (ohne Angabe der Kursleiter; beim Abschließen fragt die App, wer wirklich da war). Sie sind über die Anwesenheitsliste der Übung gebucht. Deshalb stehen sie in der Monatsübersicht nur zur Info und nicht im Stunden-PDF. In Statistik und Bericht zählen sie mit. „Liste nicht versendet“ heißt: Die Anwesenheitsliste dieser Übung ist noch nicht verschickt, die Stunden sind also noch nirgends gebucht.'],
+      ['Übungen', 'Stunden aus Übungen zählen für alle, die im Team der Übung stehen (ohne Angabe der Kursleiter; beim Abschließen fragt die App, wer wirklich da war). Sie sind über die Anwesenheitsliste der Übung gebucht. Deshalb stehen sie in der Monatsübersicht nur zur Info und nicht im Stunden-PDF. In Statistik und Bericht zählen sie mit. „Liste nicht versendet“ heißt: Die Anwesenheitsliste dieser Übung ist noch nicht verschickt, die Stunden sind also noch nirgends gebucht. Klein unter der großen Zahl steht „gesamt“ (Zusatz-Tätigkeiten und Übungen zusammen), nur zum Überblick.'],
       ['Übermitteln', 'Pro Person „PDF“ → über Outlook senden → „versendet“ bestätigen. „Gemeinsam als ein PDF versenden“ fasst mehrere Personen zusammen. Der Haken markiert ohne PDF. Jeder kann für jeden übermitteln.'],
       ['Statistik', '„Statistik ansehen“: Kennzahlen mit Vorjahresvergleich, Stunden pro Monat, Verlauf, Anteil je Person, Jahresvergleich und häufigste Tätigkeiten. Antippen zeigt genaue Werte.']]],
     ['Aufgaben', [
@@ -2549,7 +2650,8 @@
       ['Reiter', 'Darunter die Reiter „Übung“ (Aufgaben, die zu einer Übung gehören) und „Allgemein“ (alle anderen). Die Zahl in Klammern zeigt, wie viele Aufgaben der gewählten Sicht im Reiter liegen. Ein roter Kreis zählt überfällige. Die App merkt sich Zähler und Reiter; liegt beim Öffnen nur in einem anderen Reiter etwas Überfälliges, zeigt sie diesen. „+ Aufgabe“ im Reiter „Übung“ schlägt die nächste Übung vor. Ab Version 1.0.0 kommt der Reiter „Feedback“ dazu.']]],
     ['Mehr', [
       ['Aufbau', '„Mehr“ unten rechts ist in Bereiche gegliedert: Mein Gerät, Dokumente, Übungen, Erinnerungen, Vorlagen & Kataloge, Auswertungen, Team (Admin) und Hilfe. „Dokumente“ führt direkt zur Liste, die anderen Bereiche öffnen ein eigenes Untermenü.'],
-      ['Benachrichtigungen', 'Unter „Mein Gerät“ schaltest du sie für dieses Handy ein. „Test senden“ prüft die Zustellung. Unter „Erinnerungen“ legt der Admin die Uhrzeit der Morgen-Zusammenfassung fest und welche Rolle (Admin, Übungsleiter, Support) woran erinnert wird; die anderen sehen dort, was sie bekommen.'],
+      ['Benachrichtigungen', 'Unter „Mein Gerät“ schaltest du sie für dieses Handy ein. „Test senden“ prüft die Zustellung. Unter „Erinnerungen“ steht für jedes Thema, wann erinnert wird und wer es bekommt („an: …“, „auch du“). Der Admin stellt das über das Zahnrad rechts oben an jeder Karte ein: Zeitpunkte mit Auswahllisten und „Wer bekommt es?“ (Feld antippen = ein/aus). „Standard“ setzt das Thema zurück, erst „Speichern“ gilt. Was überfällig ist, kommt je nach Einstellung montags, Montag und Donnerstag, täglich oder gar nicht nochmal.'],
+      ['Benachrichtigung antippen', 'Öffnet direkt das Ziel: eine neue Aufgabe öffnet genau diese Aufgabe. Hat die Morgen-Zusammenfassung nur einen Punkt, öffnet sie die Person (der Punkt ist gelb hervorgehoben), die Übung oder die Aufgabe. Bei mehreren Punkten öffnet sie „Aktuell“.'],
       ['Übungen', 'Standardzeit neuer Übungen und nach wie vielen Tagen der Hinweis „Anwesenheitsliste nicht versendet“ kommt. Ändern dürfen Admin und Übungsleiter.'],
       ['Nachrichtenvorlagen', 'Alle Texte für Erinnerungen, Einladungen und den Ausbildungsplan anpassen. {Vorname} usw. werden beim Senden ersetzt.'],
       ['Terminkatalog', 'Kurse, Übungstage und Prüfungen mit Anmeldeschluss. Antippen = bearbeiten, vergangene Termine über den Link unten einblenden.'],
@@ -2684,6 +2786,8 @@
     const m = S.modal;
     const d = D();
     switch (m.typ) {
+      case 'erinnerung': return eriFenster(m.t);
+      case 'fwko-nummer': return fenster('Handynummer der FWKO', '<form data-form="einst-fwko" style="display:flex;flex-direction:column;gap:0.75rem" novalidate><div class="klein">Für „FWKO erinnern“ auf der Personenkarte und unter „Aktuell“: öffnet WhatsApp an diese Nummer.</div>' + telefonFeld(fwkoTelefon()) + '<button class="knopf haupt breit" type="submit">Nummer speichern</button></form>');
       case 'hint': return fenster('Hinweis', '<p style="margin:0;font-size:1.05rem">' + esc(m.text) + '</p><button class="knopf" data-act="fenster-zu">OK</button>');
       case 'hilfe': return fenster('Hilfe', hilfeHtml(m.bereich));
       case 'neu': return fenster('Neu in Version ' + APP_VERSION, '<ul style="margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:0.5rem">' + NEU_IN_VERSION.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul><div class="knopfreihe"><button class="knopf haupt" data-act="fenster-zu">Verstanden</button><a class="knopf" href="#/versionen">Alle Versionen</a></div>');
@@ -2936,7 +3040,7 @@
       ['Ohne Internet', 'Alles, was du einträgst, wird sofort am Handy gespeichert. Der Punkt oben zeigt, ob noch Änderungen auf den Abgleich warten. Sobald Netz da ist, geht alles automatisch raus.'],
       ['Mehrere gleichzeitig', 'Ihr könnt zu zweit oder zu dritt gleichzeitig eintragen. Die App gleicht etwa alle 30 Sekunden ab, während einer laufenden Übung alle 15 Sekunden. Ändern zwei Personen dieselbe Zeile, bleiben beide Änderungen. Nur wenn jemand genau dasselbe Feld inzwischen geändert hat, bleibt der neuere Wert – deine Änderung steht dann im Verlauf als „nicht übernommen“.'],
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
-    aktuell: [['Praktikanten bei der FWKO', 'Unter „Interessenten“: neu aus dem Erstgespräch, freigegeben für Dienste, alles da aber noch nicht weitergeleitet, weitergeleitet aber noch nicht in der Community, seit 3 Wochen unverändert, Rückfragen beim Beenden. Mit „FWKO erinnern“ oder „Aufgenommen ✓“ direkt erledigen.'], ['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
+    aktuell: [['Praktikanten bei der FWKO', 'Unter „Interessenten“: neu aus dem Erstgespräch, freigegeben für Dienste, alles da aber noch nicht weitergeleitet, weitergeleitet aber noch nicht in der Community, seit 3 Wochen unverändert, Rückfragen beim Beenden. Mit „FWKO erinnern“ oder „Aufgenommen ✓“ direkt erledigen. „Neu aus dem Erstgespräch“ steht nur 24 Stunden da; „Gesehen ✓“ blendet ihn für dich gleich aus (auf diesem Handy, mit „Rückgängig“).'], ['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
     person: [['Stand bei der FWKO', 'Bei Praktikanten aus der FWKO-App: Foto antippen vergrößert es. Schließen mit „× Schließen“ darunter oder durch Antippen irgendwo. Darunter, was die Freiwilligenkoordination eingetragen hat (nur ansehen). „FWKO erinnern“ schickt der FWKO eine WhatsApp mit fertigem Text. Rückfrage „Auch hier ausscheiden?“: Ja oder Nein, bleibt.'], ['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
@@ -2946,7 +3050,7 @@
       ['PDF', 'Nach dem Abschließen erstellt „PDF teilen“ die Anwesenheitsliste mit Unterschriften. Über „Teilen“ wählst du Outlook. Danach vermerkst du „versendet“.'], ['Anwesenheit', 'Tippe an, wer da ist. Danach unterschreibt die Person mit dem Finger auf deinem Handy. Erst wenn alle unterschrieben haben, lässt sich die Übung abschließen. Dabei fragt die App, wer vom Team wirklich da war.'], ['Vergangen', 'Unter „Vergangen“ stehen alle früheren Übungen: auf- und zuklappbar, mit Jahresfilter und „Weitere anzeigen“. Antippen öffnet die Übung, auch eine abgeschlossene.'], ['Abweichende Zeit', 'Das Uhr-Symbol neben einer Person setzt eine andere Zeit, z. B. wenn jemand später kam.']],
     statistik: [['Statistik', 'Wähle oben Jahr und Person. Die Kennzahlen zeigen Summe, Durchschnitt pro Monat, Anzahl Tätigkeiten und den Anteil gemeinsamer Tätigkeiten, dazu der Vergleich zum Vorjahr im gleichen Zeitraum.'], ['Diagramme', 'Balken und Linien antippen zeigt die genauen Werte. Gemeinsame Tätigkeiten zählen für jede beteiligte Person. Unter „Als Tabelle“ stehen alle Werte pro Monat.']],
     vorlagen: [['Vorlagen', 'Tippe eine Vorlage an, um den Text zu ändern. Wörter in geschweiften Klammern wie {Vorname} werden beim Senden ersetzt. „Standardtext wiederherstellen“ holt den ursprünglichen Text zurück.'], ['Eigene Vorlagen', '„+ Vorlage“: zuerst wählen, wofür sie ist (Erinnerung an eine Person oder Nachricht zur Übung). Dann werden die passenden Textbausteine angeboten. Eigene Vorlagen erscheinen beim Erinnern bzw. bei der Einladung in der Auswahl „Vorlage“.']],
-    stunden: [['Übungen', 'Übungen stehen nur zur Info (grau) und nicht im PDF: Sie sind über die Anwesenheitsliste der Übung schon gebucht. Die große Zahl sind die Zusatz-Tätigkeiten, die übermittelt werden. „Liste nicht versendet“ erinnert daran, die Anwesenheitsliste zu verschicken.'], ['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste der Zusatz-Tätigkeiten einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
+    stunden: [['Übungen', 'Übungen stehen nur zur Info (grau) und nicht im PDF: Sie sind über die Anwesenheitsliste der Übung schon gebucht. Die große Zahl sind die Zusatz-Tätigkeiten, die übermittelt werden. Klein darunter steht „gesamt“: Zusatz-Tätigkeiten und Übungen zusammen, nur zum Überblick. „Liste nicht versendet“ erinnert daran, die Anwesenheitsliste zu verschicken.'], ['Gemeinsam', '„Gemeinsam als ein PDF versenden“ fasst die Stunden mehrerer Personen eines Monats in einem PDF zusammen. Danach sind alle gewählten Personen als übermittelt markiert.'], ['PDF', '„PDF“ erstellt die Monatsliste der Zusatz-Tätigkeiten einer Person zum Teilen über Outlook. Danach vermerkst du „übermittelt“. Der Haken daneben markiert ohne PDF.'], ['Eintragen', 'Mit „+ Tätigkeit“ trägst du Datum, Zeit und was gemacht wurde ein. Gemeinsame Tätigkeiten: einfach mehrere Personen anhaken.'], ['Übermittelt', 'Sobald die Stunden eines Monats an die Kollegin geschickt sind, tippe bei der Person auf „Übermittelt“. Das geht auch für andere, z. B. du für Doris.']],
     aufgaben: [['Aufgaben im Team', 'Jeder kann jedem eine Aufgabe zuweisen, auch sich selbst. Die Zahl am Symbol unten zeigt deine offenen Aufgaben. Die Zähler oben wechseln zwischen „für mich“, „vergeben“, „alle offen“ und „erledigt“.'], ['Neue Aufgaben', 'Hat dir seit dem letzten Öffnen jemand eine Aufgabe zugewiesen, zeigt die App beim Start kurz, was und von wem.'], ['Bearbeiten', 'Tippe auf den Text einer Aufgabe, um sie zu ändern oder neu zu verteilen. Das Kästchen links hakt sie ab.']],
     historie: [['Historie', 'Alle Abgeschlossenen und Ausgeschiedenen, nach Jahr gefiltert. Der Filter „mit Wiederholung“ zeigt, wer WH1 oder WH2 hatte.']],
     verlauf: [['Verlauf', 'Jede Änderung wird mit Zeit und Person gespeichert und nie gelöscht. Mit „Zurücksetzen“ machst du eine Feldänderung rückgängig, das wird ebenfalls vermerkt.']],
@@ -3414,6 +3518,20 @@
   }
 
   const AKTION = {
+    'eri-einstellen': (el) => { S.modal = { typ: 'erinnerung', t: el.dataset.t }; render(); },
+    'eri-fwko': () => { S.modal = { typ: 'fwko-nummer' }; render(); },
+    'eri-standard': (el) => {
+      const f = el.closest('form'), st = eriStandard(), t = S.modal && S.modal.t;
+      Object.keys(st).forEach((k) => { const e = f.elements[k]; if (e) e.value = st[k]; });
+      const std = (PUSH_THEMEN.find((x) => x[0] === t) || [])[3] || PUSH_ROLLEN;
+      f.querySelectorAll('input[name="rolle"]').forEach((c) => { c.checked = std.indexOf(c.value) >= 0; });
+      toast('Standard eingestellt – noch „Speichern“ tippen.');
+    },
+    gesehen: (el) => {
+      const id = el.dataset.id, l = gesehenListe();
+      l[id] = Date.now(); speichere(LS.gesehen, l); render();
+      toast('Für dich ausgeblendet.', 'Rückgängig', () => { const m = gesehenListe(); delete m[id]; speichere(LS.gesehen, m); render(); });
+    },
     zurueck: (el, e) => {
       e.preventDefault();
       if (navStapel.length > 1) history.back();
@@ -3840,6 +3958,14 @@
   }
 
   const FORMULAR = {
+    'einst-eri': (f) => {
+      const t = S.modal && S.modal.t, werte = {};
+      Object.keys(eriStandard()).forEach((k) => { if (f.has(k)) werte[k] = String(f.get(k)); });
+      if (t && t !== 'morgen') { const r = pushRegeln(); r[t] = f.getAll('rolle'); werte.Push_Regeln = JSON.stringify(r); }
+      S.modal = null;
+      einstellungenSpeichern(werte);
+      return false;
+    },
     'angemeldet-wann': (f) => {
       const z = D().Zuteilungen.find((x) => x.ID === S.modal.zid); if (!z) return;
       const extra = spaetLesen(f); if (!extra) return false;
@@ -3885,6 +4011,7 @@
     'einst-fwko': (f) => {
       const r = telFormat(f.get('Tel_Land'), f.get('Telefon'));
       if (!r.ok) { toast(r.fehler); return false; }
+      if (S.modal && S.modal.typ === 'fwko-nummer') S.modal = null; // seit 0.23.0 im Fenster
       einstellungenSpeichern({ FWKO_Telefon: r.wert });
       return false;
     },
