@@ -4,9 +4,13 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.23.0';
+  const APP_VERSION = '0.24.0';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.24.0', datum: '2026-12-16', punkte: [
+      'Nur Admin: Kurse, die schon vorbei sind, lassen sich nachtragen (z. B. jemand hatte den Kurs schon vor der App). Im Fenster „Termin zuweisen“ unten „Vergangene Termine anzeigen“ antippen, Termin wählen und gleich angeben, wie es ausgegangen ist.',
+      'Der vergangene Termin muss im Terminkatalog stehen (Mehr → Vorlagen & Kataloge → Terminkatalog → „+ Termin“, auch mit vergangenem Datum).',
+    ] },
     { v: '0.23.0', datum: '2026-12-16', punkte: [
       'Mehr → Erinnerungen: Jede Karte zeigt jetzt, wann woran erinnert wird und wer es bekommt.',
       'Der Admin stellt das über das Zahnrad rechts oben ein: Zeitpunkte und „Wer bekommt es?“. „Standard“ setzt ein Thema zurück.',
@@ -1664,6 +1668,14 @@
       '<label class="feld" id="zut-datum">Angemeldet am<input type="date" name="angemeldet_am" value="' + esc(schluss && schluss < heute() ? schluss : heute()) + '" max="' + heute() + '"></label>' +
       '<label class="karte wahl-karte"><input type="radio" name="spaet" value="nachmeldung" ' + r + '><span class="wachsen"><span class="fett" style="display:block">Nachmeldung (Ausnahme)</span><span class="klein">Meldet sich erst jetzt an</span></span></label></div>';
   }
+  // Seit 0.24.0: vergangener Termin (nur Admin) → gleich das Ergebnis wählen statt der Anmelde-Frage
+  function nachtragOpts(art) { return art === 'Prüfung' ? ['bestanden', 'nicht bestanden', 'verpasst'] : ['teilgenommen', 'verpasst']; }
+  function nachtragWahl(art, versteckt) {
+    const r = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none;margin-top:0.1rem"';
+    return '<div id="zut-nachtrag" class="zut-spaet"' + (versteckt ? ' hidden' : '') + '><div class="fett">Der Termin ist vorbei. Wie ist es ausgegangen?</div>' +
+      nachtragOpts(art).map((o, i) => '<label class="karte wahl-karte"><input type="radio" name="nachtrag" value="' + o + '"' + (i === 0 ? ' checked' : '') + ' ' + r + '><span class="wachsen fett">' + esc(STATUS_TEXT[o]) + '</span></label>').join('') +
+      '<div class="klein">Wird als nachgetragen gespeichert (angemeldet zum Anmeldeschluss). Es kommt keine Erinnerung.</div></div>';
+  }
   function spaetLesen(f) {
     const wie = f.get('spaet');
     if (!wie) { toast('Bitte wählen: rechtzeitig angemeldet oder Nachmeldung.'); return null; }
@@ -2621,7 +2633,7 @@
       ['Neue Person', '„+ Person“ legt Interessenten an. Mit „In Community aufgenommen“ wird daraus ein Volontär in Ausbildung – ab diesem Datum laufen die Fristen. Das geht erst, wenn bei der FWKO alle Unterlagen da sind und alles an den Bezirk weitergeleitet ist (ohne FWKO: alle Punkte vor der Community erledigt); vorher ist der Knopf grau mit Schloss.'],
       ['Telefon', 'Links Flagge und Vorwahl antippen, um das Land zu wählen (Standard Österreich +43). Rechts die Nummer eintippen, z. B. 0664 1234567 – sie wird gleich nach Landesbrauch gruppiert, die führende 0 fällt weg. Gespeichert wird z. B. +43 664 123 45 67. Für andere Länder „Anderes Land“ wählen und mit + eingeben.'],
       ['Doppelt oder Fehleintrag', 'Gibt es den Namen schon, warnt die App. Nochmal „Speichern“ legt trotzdem an. Fehleinträge ohne Termine und Anwesenheit löschst du unter „Bearbeiten“ → „Person löschen“. Sonst „Ausscheiden“ verwenden.'],
-      ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. Ist der Anmeldeschluss schon vorbei, fragt die App beim Zuteilen und bei „Angemeldet“: „Hat sich rechtzeitig angemeldet“ (nur nachgetragen, mit Datum) oder „Nachmeldung (Ausnahme)“. Zeile antippen → Anmeldedatum und Nachmeldung nachträglich ändern. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte).'],
+      ['Personenkarte', 'Haken antippen = erledigt (nochmal antippen = offen). Unter jedem Kurs und der Prüfung schaltest du den Status um: Offen · Angemeldet · Teilgenommen bzw. Bestanden / Nicht bestanden. Ist der Anmeldeschluss schon vorbei, fragt die App beim Zuteilen und bei „Angemeldet“: „Hat sich rechtzeitig angemeldet“ (nur nachgetragen, mit Datum) oder „Nachmeldung (Ausnahme)“. Zeile antippen → Anmeldedatum und Nachmeldung nachträglich ändern. „Anderer Termin“ ersetzt einen Termin, bei Terminen aus der alten Tabelle gibt es „Termin korrigieren“. Nach nicht bestandener Prüfung folgen WH1 und WH2 (max. 3 Antritte). Nur Admin: War ein Kurs schon (z. B. vor der App), unten im Fenster „Vergangene Termine anzeigen“ antippen, Termin wählen und das Ergebnis angeben. Den Termin vorher im Terminkatalog anlegen.'],
       ['Erinnern', '„Erinnern“ öffnet eine fertige Nachricht. Mehrere Punkte antippen ergibt eine gemeinsame Nachricht. Senden per WhatsApp oder SMS. „Plan schicken“ sendet alle Termine mit Anmeldeschluss.'],
       ['Bearbeiten', 'Telefon, Kurz- und Langnotiz, Dienstnummer, Community-Eintritt und Abwesenheiten (Erinnerungen pausieren). „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie und löschen die Telefonnummer.'],
       ['Historie', 'Unter Volontäre → Historie: Abgeschlossene und Ausgeschiedene nach Jahr, mit Wiederholungen und Kennzahlen.']]],
@@ -2849,15 +2861,25 @@
               '<label class="zeile" style="font-weight:500"><input type="radio" name="alt" value="' + o[0] + '" form="zuteilen-form" ' + (o[0] === std ? 'checked' : '') + ' style="width:1.3rem;height:1.3rem;accent-color:#C8001A">' + o[1] + '</label>').join('') + '</div></div>';
         }
         if (art === 'Prüfung' && nb) inhalt += '<div class="hinweis-box">Das wird Antritt ' + (nb + 1) + ' von 3 (WH' + nb + ').</div>';
-        if (!ts.length) inhalt += '<div class="leer">Keine passenden Termine im Katalog. <a href="#/termine">Termin anlegen</a></div>';
+        // Seit 0.24.0: Nur der Admin kann einen Termin nachtragen, der schon vorbei ist (z. B. Kurs vor der App)
+        const vorbeiTs = istAdmin() ? d.Termine.filter((t) => t.Art === art && t.Aktiv !== 'nein' && t.Beginn && t.Beginn < heute() && (!abB1 || t.Beginn > abB1)).sort((a, b) => String(b.Beginn).localeCompare(String(a.Beginn))) : [];
+        const mitVorbei = !!(m.vergangen && vorbeiTs.length);
+        const anzahl = ts.length + (mitVorbei ? vorbeiTs.length : 0);
+        if (!ts.length && !mitVorbei) inhalt += '<div class="leer">Keine ' + (vorbeiTs.length ? 'kommenden ' : 'passenden ') + 'Termine im Katalog. <a href="#/termine">Termin anlegen</a></div>';
         const hatVorschlag = art === 'Block 2' && varianteB1 && ts.some((t) => t.Variante === varianteB1);
         const erster = ts.find((t) => hatVorschlag ? t.Variante === varianteB1 : true);
         const ersterSpaet = !!(erster && erster.Anmeldeschluss && erster.Anmeldeschluss < heute());
+        const radio = 'style="width:1.4rem;height:1.4rem;accent-color:#C8001A;flex:none"';
         inhalt += '<form data-form="zuteilen" id="zuteilen-form" novalidate style="display:flex;flex-direction:column;gap:0.5rem">' + ts.map((t, i) => {
           const spaet = t.Anmeldeschluss && t.Anmeldeschluss < heute();
           const vorschlag = art === 'Block 2' && varianteB1 && t.Variante === varianteB1;
           return '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer"><input type="radio" name="termin" value="' + t.ID + '" data-spaet="' + (spaet ? '1' : '') + '" data-schluss="' + esc(t.Anmeldeschluss || '') + '" ' + ((vorschlag || (!hatVorschlag && i === 0)) ? 'checked' : '') + ' style="width:1.4rem;height:1.4rem;accent-color:#C8001A"><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + (vorschlag ? ' · Vorschlag' : '') + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Anmeldeschluss ' + lang(t.Anmeldeschluss)) + (spaet ? ' · <b class="t-miss">vorbei</b>' : '') + '</div></div></label>';
-        }).join('') + (ts.length ? spaetWahl(erster && erster.Anmeldeschluss, !ersterSpaet) + '<button class="knopf haupt breit" type="submit">Zuteilen</button>' : '') + '</form>';
+        }).join('') +
+          (mitVorbei ? '<div class="abschnitt">Schon vorbei · nur nachtragen</div>' + vorbeiTs.map((t, i) =>
+            '<label class="karte" style="flex-direction:row;align-items:center;cursor:pointer;background:#F7F6F4"><input type="radio" name="termin" value="' + t.ID + '" data-vorbei="1" ' + (!ts.length && i === 0 ? 'checked' : '') + ' ' + radio + '><div class="wachsen"><div class="fett">' + esc(lang(t.Beginn) + (t.Ende && t.Ende !== t.Beginn ? ' – ' + lang(t.Ende) : '')) + '</div><div class="klein">' + esc((t.Variante ? t.Variante + ' · ' : '') + 'Kurs war schon') + '</div></div></label>').join('') : '') +
+          (anzahl ? spaetWahl(erster && erster.Anmeldeschluss, !ts.length || !ersterSpaet) + nachtragWahl(art, ts.length > 0) + '<button class="knopf haupt breit" type="submit">Zuteilen</button>' : '') + '</form>';
+        if (vorbeiTs.length) inhalt += '<button class="dezent klein-link" type="button" data-act="zut-vergangen">' + (m.vergangen ? 'Vergangene Termine ausblenden' : 'Vergangene Termine anzeigen (' + vorbeiTs.length + ')') + '</button>';
+        else if (istAdmin()) inhalt += '<div class="klein">War der Kurs schon? Dann den Termin zuerst im <a href="#/termine">Terminkatalog</a> anlegen (auch mit vergangenem Datum).</div>';
         return fenster(art + ' zuteilen', inhalt);
       }
       case 'ergebnis': {
@@ -3042,7 +3064,7 @@
       ['Hinweise', 'Das kleine „i“ neben einer Überschrift erklärt kurz, was dort passiert.']],
     aktuell: [['Praktikanten bei der FWKO', 'Unter „Interessenten“: neu aus dem Erstgespräch, freigegeben für Dienste, alles da aber noch nicht weitergeleitet, weitergeleitet aber noch nicht in der Community, seit 3 Wochen unverändert, Rückfragen beim Beenden. Mit „FWKO erinnern“ oder „Aufgenommen ✓“ direkt erledigen. „Neu aus dem Erstgespräch“ steht nur 24 Stunden da; „Gesehen ✓“ blendet ihn für dich gleich aus (auf diesem Handy, mit „Rückgängig“).'], ['Übung morgen', 'Am Vortag steht die Übung oben mit „Erinnerung schicken“. Nach dem Verschicken (WhatsApp oder Teilen) wird die Karte grün und zeigt, wer wann verschickt hat. Sie bleibt bis Mitternacht stehen.'], ['Zähler', 'Oben siehst du, wie viel überfällig, diese Woche oder später fällig ist. Antippen zeigt nur diese Punkte, nochmal antippen zeigt wieder alle.'], ['Bereich und Sortierung', 'Mit den zwei Auswahllisten zeigst du nur einen Bereich oder sortierst nach Dringlichkeit, Datum oder Person. „Dringlichkeit“ heißt: DSGVO/KI vor Kursen und Prüfung vor Uniform. Deine Auswahl bleibt gespeichert.'], ['Erledigen', 'Mit den Knöpfen erledigst du einen Punkt direkt, z. B. „Angemeldet ✓“ oder „WhatsApp“ zum Erinnern.'], ['Demnächst', 'Nächste Übungen, Kursbeginne und Abwesenheiten. Lässt sich auf- und zuklappen.']],
     volontaere: [['Nach Kurs-Terminen', 'Unter „Sortieren“ ganz oben: „Nach Kurs-Terminen“ gruppiert die Liste nach kommenden Kursen, Übungstagen und Prüfungen. Je Termin steht, wie viele schon angemeldet sind; grün „angemeldet ✓“, gelb „nicht angemeldet“. Der nächste Termin ist gelb hervorgehoben. Wer keinem kommenden Termin zugeteilt ist, steht unter „Ohne Termin“. Jeder Termin lässt sich auf- und zuklappen (rechts die Anzahl). Die anderen Filter gelten weiter, innerhalb der Gruppen wird nach Dringlichkeit sortiert.'], ['Sortieren', 'Die Auswahlliste unter den Filtern sortiert nach Dringlichkeit (DSGVO/KI vor Kursen vor Uniform), Vor- oder Nachname, Fortschritt, Eintritt in die Community oder Anwesenheit. Die Auswahl bleibt gespeichert.'], ['Filter', '„In Ausbildung“ und „Interessenten“ sind Schalter. Ist keiner aktiv, siehst du alle. „Offene Punkte“ zeigt nur Personen mit fälligen Fristen.'], ['Fortschritt', 'Der Balken zeigt, wie viele Punkte erledigt sind. Darunter steht der wichtigste offene Punkt.'], ['Ampel', '✓ erledigt, ! bald fällig, ✕ überfällig oder fehlt, – noch nicht dran.']],
-    person: [['Stand bei der FWKO', 'Bei Praktikanten aus der FWKO-App: Foto antippen vergrößert es. Schließen mit „× Schließen“ darunter oder durch Antippen irgendwo. Darunter, was die Freiwilligenkoordination eingetragen hat (nur ansehen). „FWKO erinnern“ schickt der FWKO eine WhatsApp mit fertigem Text. Rückfrage „Auch hier ausscheiden?“: Ja oder Nein, bleibt.'], ['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
+    person: [['Stand bei der FWKO', 'Bei Praktikanten aus der FWKO-App: Foto antippen vergrößert es. Schließen mit „× Schließen“ darunter oder durch Antippen irgendwo. Darunter, was die Freiwilligenkoordination eingetragen hat (nur ansehen). „FWKO erinnern“ schickt der FWKO eine WhatsApp mit fertigem Text. Rückfrage „Auch hier ausscheiden?“: Ja oder Nein, bleibt.'], ['Haken', 'Tippe ein Kästchen an, um einen Punkt als erledigt zu markieren. Nochmal tippen macht ihn wieder offen.'], ['Termine', '„Termin zuweisen“ wählt einen Termin aus dem Katalog. Darunter schaltest du den Status um: Offen, Angemeldet, Teilgenommen (bei der Prüfung Bestanden oder Nicht bestanden). Ein falscher Tipp lässt sich jederzeit ändern oder mit „Rückgängig“ zurücknehmen. Nach dem Anmeldeschluss fragt die App, ob sich die Person rechtzeitig angemeldet hat oder ob es eine Nachmeldung ist; beides lässt sich beim Antippen der Termin-Zeile ändern. „Anderer Termin“ ersetzt einen verpassten oder verschobenen Termin. Bei nicht bestandener Prüfung folgt WH1, dann WH2 (höchstens 3 Antritte).'], ['Kurs schon gemacht (nur Admin)', 'Hatte jemand einen Kurs schon, bevor er in der App war: im Fenster „Termin zuweisen“ unten „Vergangene Termine anzeigen“ antippen, den Termin wählen und angeben, wie es ausgegangen ist (z. B. Teilgenommen). Der Termin muss im Terminkatalog stehen – dort lässt er sich auch mit vergangenem Datum anlegen. Es kommt keine Erinnerung dazu.'], ['Plan schicken', 'Schickt alle zugeteilten Termine mit Anmeldeschluss per WhatsApp.'], ['FWKO', 'Bei Personen aus der FWKO-App sind die Interessenten-Haken nur zum Ansehen. Die FWKO setzt sie und leitet an die Bezirksstelle weiter.'], ['Status', '„In Community aufgenommen“ macht aus einem Interessenten einen Volontär in Ausbildung. „Abschließen“ und „Ausscheiden“ verschieben die Person in die Historie.'], ['Abwesenheit', 'Unter „Bearbeiten“ trägst du eine Abwesenheit ein. Solange pausieren Erinnerungen.']],
     anwesenheit: [['Anwesenheitsverlauf', 'Zeigt, wer bei den letzten 10 Übungen da war, die Quote seit Eintritt und ob die Anwesenheit steigt oder fällt. Mit dem Knopf unten exportierst du alle Übungen als Tabelle.']],
     abend: [['Gruppen nach Zusage', 'Die Namen stehen in „Zugesagt“, „Keine Antwort“ und „Abgesagt“ (aus dem Zusage-Link). Antippen öffnet oder schließt eine Gruppe, rechts steht die Anzahl.'], ['Anwesenheitsliste', 'Das PDF listet zuerst den Kursleiter, dann das Team der Übung, dann die Volontäre mit Unterschrift. Testeinträge stehen nicht drin. Beim Abschließen wird es in Drive abgelegt; die einzelnen Unterschrift-Bilder werden in der Nacht gelöscht, das PDF bleibt.'], ['Übung anlegen', 'Mit „+ Übung“ legst du Datum, Zeit, Thema und Kursleiter fest. „Themenplan teilen“ schickt die nächsten Übungen als Text in die Gruppe.'],
       ['Einladung', '„Einladung“ erstellt einen Text mit Zu-/Absage-Link für die WhatsApp-Community. Jeder wählt seinen Namen und bestätigt mit den letzten 3 Ziffern der Handynummer. Antworten siehst du im selben Fenster, Offene erinnerst du einzeln. Am Vortag erinnert dich „Aktuell“.'],
@@ -3583,6 +3605,7 @@
     anf: (el) => { if (fwkoPflegt(person(el.dataset.id))) { toast('Diese Haken pflegt die Freiwilligenkoordination in der FWKO-App.'); return; } anfUmschalten(el.dataset.id, el.dataset.aid); render(); },
     angemeldet: (el) => zutSetzen(el.dataset.zid, 'angemeldet'),
     zuteilen: (el) => { S.modal = { typ: 'zuteilen', id: el.dataset.id, art: el.dataset.art, ersetzen: !!el.dataset.ersetzen }; render(); },
+    'zut-vergangen': () => { if (S.modal && S.modal.typ === 'zuteilen' && istAdmin()) { S.modal.vergangen = !S.modal.vergangen; render(); } },
     ergebnis: (el) => { S.modal = { typ: 'ergebnis', zid: el.dataset.zid }; render(); },
     'ergebnis-setzen': (el) => zutSetzen(el.dataset.zid, el.dataset.e),
     'zut-status': (el) => zutSetzen(el.dataset.zid, el.dataset.s),
@@ -4029,8 +4052,16 @@
       const stand = terminStand(p, art);
       // Seit 0.17.0: nach dem Anmeldeschluss „rechtzeitig angemeldet (nachgetragen)“ oder „Nachmeldung“
       let extra = { Nachmeldung: 'nein' };
-      if (t.Anmeldeschluss && t.Anmeldeschluss < heute()) { extra = spaetLesen(f); if (!extra) return false; }
-      const angText = extra.Angemeldet_am ? ' · angemeldet am ' + lang(extra.Angemeldet_am) : extra.Nachmeldung === 'ja' ? ' · Nachmeldung' : '';
+      // Seit 0.24.0: Termin schon vorbei (nur Admin) → nachgetragen mit Ergebnis, keine Erinnerung
+      const vorbei = !!(t.Beginn && t.Beginn < heute());
+      if (vorbei) {
+        if (!istAdmin()) { toast('Vergangene Termine trägt nur der Admin nach.'); return false; }
+        const erg = String(f.get('nachtrag') || '');
+        if (nachtragOpts(art).indexOf(erg) < 0) { toast('Bitte wählen, wie es ausgegangen ist.'); return false; }
+        const am = t.Anmeldeschluss && t.Anmeldeschluss <= t.Beginn ? t.Anmeldeschluss : t.Beginn;
+        extra = { Nachmeldung: 'nein', Angemeldet_am: am, Ergebnis: erg, Bemerkung: 'nachgetragen' };
+      } else if (t.Anmeldeschluss && t.Anmeldeschluss < heute()) { extra = spaetLesen(f); if (!extra) return false; }
+      const angText = vorbei ? ' · ' + STATUS_TEXT[extra.Ergebnis] + ' (nachgetragen)' : extra.Angemeldet_am ? ' · angemeldet am ' + lang(extra.Angemeldet_am) : extra.Nachmeldung === 'ja' ? ' · Nachmeldung' : '';
       const alt = f.get('alt');
       if (stand.zut && alt === 'ersetzen') {
         aendern('Zuteilungen', Object.assign({ ID: stand.zut.ID, Termin_ID: tid, Ergebnis: 'offen' }, extra));
@@ -4312,7 +4343,9 @@ $app.addEventListener('submit', (e) => {
     const t = e.target;
     if (t.name === 'termin' && t.form && t.form.dataset.form === 'zuteilen') {
       const box = document.getElementById('zut-spaet');
-      if (box) { box.hidden = !t.dataset.spaet; const d = t.form.querySelector('input[name="angemeldet_am"]'); if (d && t.dataset.schluss) d.value = t.dataset.schluss < heute() ? t.dataset.schluss : heute(); }
+      if (box) { box.hidden = !!t.dataset.vorbei || !t.dataset.spaet; const d = t.form.querySelector('input[name="angemeldet_am"]'); if (d && t.dataset.schluss) d.value = t.dataset.schluss < heute() ? t.dataset.schluss : heute(); }
+      const nb = document.getElementById('zut-nachtrag'); // seit 0.24.0: vergangener Termin → Ergebnis wählen
+      if (nb) nb.hidden = !t.dataset.vorbei;
       return;
     }
     if (t.name === 'spaet') { const d = document.getElementById('zut-datum'); if (d) d.hidden = t.value !== 'rechtzeitig'; return; }
