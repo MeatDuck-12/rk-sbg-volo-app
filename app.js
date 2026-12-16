@@ -4,9 +4,12 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.22.1';
+  const APP_VERSION = '0.22.2';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.22.2', datum: '2026-12-16', punkte: [
+      'Benachrichtigung antippen öffnet jetzt sicher die richtige Person oder Übung. Ist sie am Handy noch nicht da, holt die App kurz die neuesten Daten („Wird geladen …“) statt „gibt es nicht (mehr)“ zu zeigen.',
+    ] },
     { v: '0.22.1', datum: '2026-12-16', punkte: [
       'Hilfe ergänzt: Hat eine Person beim Erstgespräch dem Steckbrief zugestimmt, schickt ihn die FWKO nach der Community noch in die WhatsApp-Gruppe. Hier ändert sich dadurch nichts – „In Ausbildung“ gilt ab der Community.',
     ] },
@@ -1469,10 +1472,38 @@
 
 
 
+  // ── Ziel noch nicht am Handy (seit 0.22.2) ─────────────────
+  // Eine Benachrichtigung kann schneller da sein als der Abgleich (z. B. „Neu aus dem Erstgespräch“). Statt sofort
+  // „gibt es nicht (mehr)“ holt die App bis zu 20 Sekunden lang frische Daten (ohne Zwischenspeicher der Schnittstelle).
+  const ZIEL_WARTEN_MS = 20000;
+  function zielNachladen() {
+    const z = S.zielSuche;
+    if (!z) return;
+    clearTimeout(z.timer); z.timer = null;
+    if (S.syncing) { z.timer = setTimeout(zielNachladen, 800); return; }
+    z.versuche++; z.laeuft = true; S.vollAm = 0; // 0 = beim nächsten Abgleich komplett frisch laden
+    Promise.resolve(abgleich()).then(() => {
+      z.laeuft = false;
+      if (S.zielSuche === z && !S.modal) render();
+    });
+  }
+  function zielFehlt(art, id, zurueck, text, warum) {
+    const key = art + ':' + id;
+    if (!S.zielSuche || S.zielSuche.key !== key) S.zielSuche = { key: key, seit: Date.now(), versuche: 0 };
+    const z = S.zielSuche, titel = art === 'abend' ? 'Übung' : 'Person';
+    if (Date.now() - z.seit < ZIEL_WARTEN_MS && navigator.onLine !== false) {
+      if (!z.timer && !z.laeuft) z.timer = setTimeout(zielNachladen, z.versuche ? Math.min(3000, Math.max(0, ZIEL_WARTEN_MS - (Date.now() - z.seit))) : 0);
+      return kopf(titel, 'wird geladen …', { zurueck: zurueck }) + '<main class="inhalt"><div class="karte ziel-laden" role="status"><div class="fett">Einen Moment bitte …</div>' +
+        '<div class="klein">Die App holt gerade die neuesten Daten.</div></div></main>';
+    }
+    return kopf(titel, 'nicht gefunden', { zurueck: zurueck }) + '<main class="inhalt"><div class="leer">' + esc(text) + '<div class="klein">' + esc(navigator.onLine === false ? 'Kein Internet – bitte später nochmal versuchen.' : warum) + '</div>' +
+      '<div class="knopfreihe" style="justify-content:center"><button class="knopf" data-act="ziel-nochmal">Nochmal laden</button><a class="knopf" href="' + zurueck + '">Zur Liste</a></div></div></main>';
+  }
+
   // ── Personenkarte ───────────────────────────────────────────
   function seitePerson(id) {
     const p = person(id);
-    if (!p) return kopf('Nicht gefunden', '', { zurueck: '#/volontaere' }) + '<main class="inhalt"><div class="leer">Diese Person gibt es nicht (mehr).</div></main>';
+    if (!p) return zielFehlt('person', id, '#/volontaere', 'Diese Person gibt es nicht (mehr).', 'Vielleicht wurde sie inzwischen gelöscht (z. B. eine Testperson aus der FWKO).');
     const pk = punkte(p);
     const schreib = kannSchreiben();
     let h = kopf(name(p), p.Status + (p.Bemerkung_kurz ? ' · ' + p.Bemerkung_kurz : ''), { zurueck: p.Status === 'Abgeschlossen' || p.Status === 'Ausgeschieden' ? '#/historie' : '#/volontaere', hilfe: 'person' }) + '<main class="inhalt">';
@@ -1763,7 +1794,7 @@
   function anwesenheitVon(abendId, pid) { return (S.idx.anwAbend[abendId] || []).find((w) => w.Person_ID === pid); }
   function seiteAbend(id) {
     const a = S.idx.abend[id];
-    if (!a) return kopf('Nicht gefunden', '', { zurueck: '#/abend' }) + '<main class="inhalt"><div class="leer">Diese Übung existiert nicht.</div></main>';
+    if (!a) return zielFehlt('abend', id, '#/abend', 'Diese Übung gibt es nicht (mehr).', 'Vielleicht wurde sie inzwischen gelöscht.');
     const zu = a.Abgeschlossen_am;
     const schreib = kannSchreiben('uebung') && !zu;
     const haeufig = {};
@@ -3573,6 +3604,7 @@
       render();
       if (!war) toast('Erledigt.', 'Rückgängig', () => { aendern('Aufgaben', { ID: a.ID, Erledigt_am: '', Erledigt_von: '' }); render(); });
     },
+    'ziel-nochmal': () => { S.zielSuche = null; render(); },
     'aufgabe-bearbeiten': (el) => { S.modal = { typ: 'aufgabe', id: el.dataset.id }; render(); },
     'aufg-tab': (el) => { S.aufgabenTab = el.dataset.t; speichere('volo.aufg.sicht', S.aufgabenTab); render(); },
     'aufg-reiter': (el) => { S.aufgBereich = el.dataset.b; speichere('volo.aufg.reiter', S.aufgBereich); render(); },
@@ -4077,6 +4109,7 @@ $app.addEventListener('submit', (e) => {
   window.addEventListener('scroll', () => { if (!S.modal && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, { passive: true });
   document.addEventListener('click', (e) => { const l = e.target.closest && e.target.closest('a[href^="#/"]'); if (l && location.hash === aktHash) scrollStand[aktHash] = window.scrollY; }, true);
   window.addEventListener('hashchange', () => {
+    if (S.zielSuche) { clearTimeout(S.zielSuche.timer); S.zielSuche = null; }
     if (S.abendAuswahl && !/^#\/abend\/?$/.test(location.hash)) S.abendAuswahl = null;
     if (/^#\/aufgaben/.test(location.hash)) S.aufgEinstieg = true;
     const pb = pubAus(location.hash);
