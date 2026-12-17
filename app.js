@@ -4,9 +4,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '0.24.0';
+  const APP_VERSION = '0.24.1';
   // Alle Versionen mit ihren Änderungen, neueste zuerst
   const VERSIONEN = [
+    { v: '0.24.1', datum: '2026-12-17', punkte: [
+      'Schneller und stabiler im Hintergrund: Speichern wartet nicht mehr auf die FWKO-App, wenn diese gerade langsam ist. Benachrichtigungen gehen an alle Geräte gleichzeitig hinaus.',
+      'Bei schwachem Internet öffnet die App schneller (nach wenigen Sekunden aus dem Speicher am Handy, die neue Version kommt beim nächsten Mal).',
+      'Ohne Internet heißt es jetzt verständlich „Keine Verbindung“ statt einer englischen Fehlermeldung (auch am iPhone).',
+      'Ist der Speicher am Handy voll, lädt die App beim nächsten Start alles frisch, statt alte Daten zu zeigen.',
+    ] },
     { v: '0.24.0', datum: '2026-12-16', punkte: [
       'Nur Admin: Kurse, die schon vorbei sind, lassen sich nachtragen (z. B. jemand hatte den Kurs schon vor der App). Im Fenster „Termin zuweisen“ unten „Vergangene Termine anzeigen“ antippen, Termin wählen und gleich angeben, wie es ausgegangen ist.',
       'Der vergangene Termin muss im Terminkatalog stehen (Mehr → Vorlagen & Kataloge → Terminkatalog → „+ Termin“, auch mit vergangenem Datum).',
@@ -224,7 +230,7 @@
     return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function lade(k, std) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : std; } catch (e) { return std; } }
-  function speichere(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Speicher am Gerät voll oder gesperrt.'); } }
+  function speichere(k, v, still) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { if (!still) toast('Speicher am Gerät voll oder gesperrt.'); return false; } }
   function pad(n) { return String(n).padStart(2, '0'); }
   function isoDatum(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function heute() { return isoDatum(new Date()); }
@@ -338,12 +344,10 @@
 
   // ── Icons ────────────────────────────────────────────────────
   const ICON = {
-    zahnrad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     haus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
     leute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2 .3 3.5 1.9 4 4.5"/></svg>',
     kalender: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>',
     uhr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
-    lupe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
     haken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
     balken: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>',
     mehr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><circle cx="17" cy="17" r="1.6"/><path d="M17 12.8v1.3M17 19.9v1.3M12.8 17h1.3M19.9 17h1.3M14 14l.9.9M19.1 19.1l.9.9M14 20l.9-.9M19.1 14.9l.9-.9"/></svg>',
@@ -509,11 +513,20 @@
   async function api(body) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const t = setTimeout(() => ctrl && ctrl.abort(), 45000);
+    // Seit 0.24.1: verständliche Meldungen statt „Failed to fetch“ / „Load failed“ (iPhone) / „Unexpected token <“;
+    // e.offline sagt dem Abgleich sicher, dass das Handy (oder die Schnittstelle) gerade nicht erreichbar ist.
+    const fehler = (text, offline) => { const e = new Error(text); e.offline = !!offline; return e; };
+    let r;
     try {
-      const r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
-      return await r.json();
+      r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+      throw fehler(e && e.name === 'AbortError' ? 'Keine Antwort (Zeitüberschreitung) – bitte gleich nochmal.' : 'Keine Verbindung – bitte Internet prüfen.', true);
     } finally {
       clearTimeout(t);
+    }
+    const text = await r.text().catch(() => '');
+    try { return JSON.parse(text); } catch (e) {
+      throw fehler('Die Schnittstelle antwortet gerade nicht richtig' + (r.status && r.status !== 200 ? ' (' + r.status + ')' : '') + ' – bitte gleich nochmal.', false);
     }
   }
 
@@ -543,8 +556,14 @@
     }
     S.server = d;
     S.stand = s.stand || '';
-    speichere(LS.server, S.server);
-    speichere(LS.stand, S.stand);
+    // Seit 0.24.1: Passt die Datenmenge nicht mehr in den Speicher am Handy (Fotos der FWKO, auch die FWKO-App liegt unter
+    // derselben Adresse), zuerst Platz schaffen. Klappt es trotzdem nicht, den Stand NICHT merken – sonst zeigt die App
+    // nach dem nächsten Start alte Daten, weil die Schnittstelle „unverändert“ meldet.
+    let gespeichert = speichere(LS.server, S.server, true);
+    if (!gespeichert) { try { localStorage.removeItem(LS.server); } catch (e) { /* egal */ } gespeichert = speichere(LS.server, S.server, true); }
+    if (!gespeichert && (Object.keys(S.fotos || {}).length || localStorage.getItem('volo.fotos'))) { S.fotos = {}; try { localStorage.removeItem('volo.fotos'); } catch (e) { /* egal */ } gespeichert = speichere(LS.server, S.server, true); }
+    speichere(LS.stand, gespeichert ? S.stand : '', true);
+    if (!gespeichert && !S.speicherVoll) { S.speicherVoll = true; toast('Speicher am Handy ist voll – die App lädt beim nächsten Start alles frisch.'); }
     return true;
   }
   let besetzt = 0;
@@ -598,7 +617,7 @@
         besetzt++; S.syncFehler = '';
         setTimeout(abgleich, 1500 + Math.random() * 2500);
       } else {
-        S.online = navigator.onLine && !/fetch|network|abort/i.test(String(e && e.message));
+        S.online = navigator.onLine && !(e && e.offline) && !/fetch|network|abort|load failed/i.test(String(e && e.message));
         S.syncFehler = S.online ? (String(e && e.message) === 'beschaeftigt' ? 'Gerade viel los – versuche es gleich nochmal.' : String(e.message || e)) : '';
       }
     } finally {
@@ -990,7 +1009,15 @@
     const t = ankunft(p, st);
     return t !== null && Date.now() - t < NEU_STUNDEN * 3600000;
   }
+  // Seit 0.24.1: einmal je Zeichnen berechnen (Leiste unten und „Aktuell“ brauchen dasselbe; vorher doppelt für alle Personen)
+  let aktMemo = null;
   function aufgabenAktuell() {
+    if (aktMemo && aktMemo.daten === S.daten) return aktMemo.liste.slice();
+    const liste = aufgabenAktuellBerechnen();
+    aktMemo = { daten: S.daten, liste: liste };
+    return liste.slice();
+  }
+  function aufgabenAktuellBerechnen() {
     const liste = [];
     aktivePersonen().forEach((p) => {
       if (abwesend(p)) return;
@@ -1104,6 +1131,7 @@
   function pill(st, text) { return '<span class="pill s-' + st + '"><span aria-hidden="true">' + SYM[st] + '</span>' + esc(text) + '</span>'; }
 
   function render() {
+    aktMemo = null; // seit 0.24.1: Zeitfenster („neu“ 24 h, „Gesehen ✓“) bei jedem Zeichnen frisch
     if (!apiUrl() || /HIER_WEB_APP_URL/.test(apiUrl())) { $app.innerHTML = '<div class="anmelden"><h1>Fast fertig</h1><p>In <b>config.js</b> fehlt noch die Web-App-URL aus Apps Script.</p></div>'; return; }
     if (S.pub) { $app.innerHTML = seiteOeffentlich(); nachRender(); return; }
     if (!S.auth) { $app.innerHTML = S.einladung ? seiteEinladung() : seiteOhneEinladung(); return; }
